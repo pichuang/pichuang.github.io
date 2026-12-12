@@ -1,0 +1,2852 @@
+<!DOCTYPE html><html lang="zh-Hant" class="no-js"><head>
+    
+  
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="按平台和工作階段選 IaC 工具，以部署 Azure Red Hat OpenShift 為例，說明何時用 Terraform 建立資源，何時用 Ansible 或 Azure CLI 管理既有環境">
+      
+      
+        <meta name="author" content="pichuang@cloudnative.tw (Phil Huang)">
+      
+      
+        <link rel="canonical" href="https://blog.pichuang.com.tw/20230301-iac-personal-experiences.html">
+      
+      
+        <link rel="prev" href="20230214-openai-scaling-kubernetes-to-7500-nodes.html">
+      
+      
+        <link rel="next" href="20230306-tdd-for-network-connectivity.html">
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="feed_rss_updated.xml">
+      
+      <link rel="icon" href="assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+  <meta name="color-scheme" content="light dark">
+    
+    
+    
+    
+    
+    
+    
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+    <meta property="og:title" content="選擇 IaC 工具是多選題，而不是單選題">
+    <meta property="og:description" content="按平台和工作階段選 IaC 工具，以部署 Azure Red Hat OpenShift 為例，說明何時用 Terraform 建立資源，何時用 Ansible 或 Azure CLI 管理既有環境">
+    <meta property="og:url" content="https://blog.pichuang.com.tw/20230301-iac-personal-experiences.html">
+    <meta property="og:image" content="https://blog.pichuang.com.tw/assets/images/og-default.png">
+    
+      <meta property="og:image:width" content="1200">
+      <meta property="og:image:height" content="630">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="選擇 IaC 工具是多選題，而不是單選題">
+    <meta name="twitter:description" content="按平台和工作階段選 IaC 工具，以部署 Azure Red Hat OpenShift 為例，說明何時用 Terraform 建立資源，何時用 Ansible 或 Azure CLI 管理既有環境">
+    <meta name="twitter:image" content="https://blog.pichuang.com.tw/assets/images/og-default.png">
+      
+      
+      
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "author": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "dateModified": "2023-03-01T00:00:00+00:00", "datePublished": "2023-03-01T00:00:00+00:00", "description": "\u6309\u5e73\u53f0\u548c\u5de5\u4f5c\u968e\u6bb5\u9078 IaC \u5de5\u5177\uff0c\u4ee5\u90e8\u7f72 Azure Red Hat OpenShift \u70ba\u4f8b\uff0c\u8aaa\u660e\u4f55\u6642\u7528 Terraform \u5efa\u7acb\u8cc7\u6e90\uff0c\u4f55\u6642\u7528 Ansible \u6216 Azure CLI \u7ba1\u7406\u65e2\u6709\u74b0\u5883", "headline": "\u9078\u64c7 IaC \u5de5\u5177\u662f\u591a\u9078\u984c\uff0c\u800c\u4e0d\u662f\u55ae\u9078\u984c", "image": "https://blog.pichuang.com.tw/assets/images/og-default.png", "inLanguage": "zh-Hant", "mainEntityOfPage": "https://blog.pichuang.com.tw/20230301-iac-personal-experiences.html", "publisher": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "url": "https://blog.pichuang.com.tw/20230301-iac-personal-experiences.html"}</script>
+  
+
+    
+      
+        <title>選擇 IaC 工具是多選題，而不是單選題 - 魂系架構 Phil's Workspace</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/extra.css?v=20261212c">
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+  
+    <script id="analytics-consent">
+        (() => {
+    const storageKey = "slides-analytics-consent";
+    const restrictedRegions = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "IS", "LI", "NO", "GB", "CH",
+    ];
+    const deniedAds = {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ...deniedAds,
+      region: restrictedRegions,
+    });
+    gtag("consent", "default", {
+      analytics_storage: "granted",
+      ...deniedAds,
+    });
+
+    // content_group goes in each page's gtag config call (GA4 ignores it in set()):
+    // the blog in overrides/partials/integrations/analytics/google.html,
+    // the subnet calculator in azure-subnets.html, slides in /slides/.
+
+    function readPreference() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved === "granted" || saved === "denied" ? saved : null;
+      } catch (error) {
+        console.warn("Could not read the analytics preference.", error);
+        return null;
+      }
+    }
+
+    function updateConsent(choice) {
+      gtag("consent", "update", { analytics_storage: choice, ...deniedAds });
+    }
+
+    window.blogAnalyticsConsent = {
+      preference: readPreference(),
+      setPreference(choice) {
+        this.preference = choice;
+        updateConsent(choice);
+        try {
+          localStorage.setItem(storageKey, choice);
+          return true;
+        } catch (error) {
+          console.warn("Could not save the analytics preference.", error);
+          return false;
+        }
+      },
+    };
+    if (window.blogAnalyticsConsent.preference !== null)
+      updateConsent(window.blogAnalyticsConsent.preference);
+  })();
+    </script>
+  
+  
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8MQRY98QB2",{content_group:"blog"}),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8MQRY98QB2",{page_path:t.pathname,content_group:"blog"})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+
+    
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+
+  <link href="assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#iac" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="." title="魂系架構 Phil's Workspace" class="md-header__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="assets/images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            魂系架構 Phil's Workspace
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              選擇 IaC 工具是多選題，而不是單選題
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為淺色" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切換為淺色" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為深色" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換為深色" for="__palette_2" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="跟隨系統設定" type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="跟隨系統設定" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="wiki/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Wiki
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="azure-subnets.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Azure Visual Subnet Calculator
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="about.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="en/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  English
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden="">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="." title="魂系架構 Phil's Workspace" class="md-nav__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="assets/images/logo.svg" alt="logo">
+
+    </a>
+    魂系架構 Phil's Workspace
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" checked="">
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Blog
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_2">
+        
+          
+          <label class="md-nav__link" for="__nav_1_2" id="__nav_1_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2026.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2024.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2024
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2023.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2023
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2022.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2022
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2021.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2021
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2020.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2020
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2019.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2019
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_3">
+        
+          
+          <label class="md-nav__link" for="__nav_1_3" id="__nav_1_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ansible.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ansible
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="automation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="azure.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    azure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="cncf.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    cncf
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="container.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    container
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="homecloud.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    homecloud
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="kubernetes.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="linux.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="misc.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    misc
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="networking.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="o11y.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    o11y
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="openai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    openai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="openshift.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    openshift
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="personal.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    personal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sla.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sla
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sustainability.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sustainability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_4">
+        
+          
+          <label class="md-nav__link" for="__nav_1_4" id="__nav_1_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authors
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Authors
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="author/url.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phil Huang
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="wiki/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wiki
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="azure-subnets.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Azure Visual Subnet Calculator
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="about.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="en/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="index.html" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+                  <span class="md-ellipsis">Back to index</span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="https://avatars.githubusercontent.com/u/5253671" alt="Phil Huang">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://blog.pichuang.com.tw">Phil Huang</a>
+                        
+                      </strong>
+                      <br>
+                      Microsoft Senior Cloud Solution Architect | CNCF Ambassador
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">Metadata</span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"></path></svg>
+                        <time datetime="2023-03-01 00:00:00+00:00" class="md-ellipsis">2023-03-01</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"></path></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="linux.html">linux</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+        
+        
+  
+
+
+  <nav class="md-tags">
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:linux" class="md-tag">linux</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:iac" class="md-tag">iac</a>
+      
+    
+  </nav>
+
+        
+  
+  
+
+        <div class="book-chapter">2023</div>
+        
+        <h1 id="iac">選擇 IaC 工具是多選題，而不是單選題</h1>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/meme-iac.png" data-desc-position="bottom"><img alt="" src="/images/meme-iac.png"></a></p>
+<h2 id="_1">前言</h2>
+<p>很多朋友講到 Infrastructure as Code (IaC) 的時候多半都會直接落在單一工具選擇的討論，想要窮舉出最終選擇，但隨著時間久了我覺得這個議題應該要以共生共榮的角度看待比較好</p>
+<p>早期的時候都是 Shell Script 當道居多，直至 2012 年左右 Ansible (2015 年被 Red Hat 收購)、Puppet (2022 年被 Perforce 收購)、Chef (2020 年被 Progress 收購)、Saltstack (2020 年被 VMware 收購) 等 4 大多數以作業系統管理為主的組態管理 (Configuration Management) 興盛，到各大雲廠商迅速崛起出現 Hashicorp Terraform (2021 年 IPO) 這類以雲平台 (Cloud Provider) 為 IaC 核心的工具，具體來講，被管理的平台不同，選擇的方向會有點不一樣，下面會有一些我個人的經驗分享</p>
+<!--more-->
+
+<h2 id="declarative-imperative">宣告式 (Declarative) 與命令式 (Imperative)</h2>
+<p>絕大部分的 IT 管理人員應該都是比較習慣命令式 (Imperative) 的操作方式，畢竟誰不是用 Bash、CLI 長大的呢? 但隨著服務越來越多和已知的資源相依性問題，後來漸漸地宣告式 (Declarative) 管理成為主流，其實最經典的案例就是 Kubernetes，但其實你不太需要了解到這麼細，反正都是要管理，用最有利於團隊的工具，達到最終目的就好</p>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>解釋</th>
+<th>優點</th>
+<th>缺點</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>命令式 (Imperative)</td>
+<td>明確陳述為產生所需結果所執行的命令</td>
+<td>1. 對於操作偏向 Step by Step 性質的相當好用<br>2. 對於一次性工作好用<br>3. 所有系統管理的基本功</td>
+<td>1. 平台層級的相依性處理不強<br>2.需要一定的 Coding 技能，如 Shell Script、Powershell 等，處理錯誤和 if-else 判斷<br>3. 設定飄移很難修正，多數需要個別處理<br></td>
+</tr>
+<tr>
+<td>宣告式 (Declarative)</td>
+<td>指定想要的結果，而不是指定要如何完成</td>
+<td>1. 不太需要 Coding 技能即可使用<br>2. 高度重複性<br>3. 容易修正設定飄移問題</td>
+<td>1. 對於流程控制較不彈性<br>2. Day 2 Operation 不強，譬如說既有 OS 改 IP<br></td>
+</tr>
+</tbody>
+</table>
+<h2 id="azure-red-hat-openshift">來個例子: 以部署 Azure Red Hat OpenShift</h2>
+<p>因今年來 Microsoft Azure 上班，配上剛好之前在 Red Hat 上班的經驗，我下面主要會以 Azure Red Hat OpenShift 部署經驗為主，該撞到的地雷我全部都撞到了，分享我個人在選擇 IaC 工具時的一些經驗</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>屬性</th>
+<th>資源管理方式</th>
+<th style="text-align: center;">可讀性</th>
+<th style="text-align: center;">可擴展性</th>
+<th style="text-align: center;">可維護性</th>
+<th style="text-align: center;">管理顆粒度</th>
+<th>優點</th>
+<th>缺點</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure CLI</td>
+<td>命令式 (Imperative)</td>
+<td>Azure Resource Manager</td>
+<td style="text-align: center;"><img alt="🟠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e0.svg" title=":orange_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e0.svg" title=":orange_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td>指令相當直覺，一次性的操作好用</td>
+<td>Shell Script 動不動就一百行起跳，有考慮變數、 if-else 判斷、Error Handling 的話會更複雜</td>
+</tr>
+<tr>
+<td>Ansible Playbook</td>
+<td>宣告式 (Declarative)</td>
+<td>Azure Resource Manager</td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e0.svg" title=":orange_circle:"></td>
+<td>萬用膠語言</td>
+<td>需要先透過 Azure CLI 一步一步了解操作流程才能寫出 Ansible Playbook</td>
+</tr>
+<tr>
+<td>ARM Template</td>
+<td>宣告式 (Declarative)</td>
+<td>Azure Resource Manager</td>
+<td style="text-align: center;"><img alt="🟠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e0.svg" title=":orange_circle:"></td>
+<td style="text-align: center;"><img alt="🟠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e0.svg" title=":orange_circle:"></td>
+<td style="text-align: center;"><img alt="🟠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e0.svg" title=":orange_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td>一次性的操作好用，可支援 Azure Portal 上呈現需部署欄位</td>
+<td>我個人覺得難讀和難改</td>
+</tr>
+<tr>
+<td>Terraform</td>
+<td>宣告式 (Declarative)</td>
+<td>Azure Resource Manager</td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td style="text-align: center;"><img alt="🟢" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f7e2.svg" title=":green_circle:"></td>
+<td>資源相依性處理強，部署 Cloud Provideer 資源首選</td>
+<td>需要知道 Terraform HCL 怎麼寫，這對蠻多人是個門檻的</td>
+</tr>
+</tbody>
+</table>
+<p>這邊針對部署 Private Azure Red Hat OpenShift 提供參考範例，<a href="https://github.com/pichuang/compare-iac-implentation">pichuang/compare-iac-implementation</a></p>
+<h2 id="_2">平台分析和個人工具選擇表</h2>
+<p>基於不同平台之下，下面提供我個人知道，且用過的 Infrastructure as Code 的排列組合</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Consistent Management Layer</th>
+<th>GUI</th>
+<th>CLI</th>
+<th>+ Ansible CLI Collections</th>
+<th>Ansible Collections</th>
+<th>Terraform Provider</th>
+<th>Python SDK</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure</td>
+<td>Azure Resource Manager</td>
+<td>Azure Portal</td>
+<td>Azure CLI / Azure PowerShell</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/azure/azcollection/index.html">ansible.azure.azcollection</a></td>
+<td><a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest">hashicorp/azurerm</a></td>
+<td><a href="https://github.com/Azure/azure-sdk-for-python">azure/azure-sdk-for-python</a></td>
+</tr>
+<tr>
+<td>VMware vSphere</td>
+<td>VMware vCenter (vc)</td>
+<td>VMware vCenter WEB UI</td>
+<td>govc / VMware PowerCLI</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td><a href="https://github.com/ansible-collections/community.vmware">ansible.community.vmware</a></td>
+<td><a href="https://registry.terraform.io/providers/hashicorp/vsphere/latest/docs">hashicorp/vsphere</a>, 個人少用</td>
+<td><a href="https://github.com/vmware/pyvmomi">vmware/pyvmomi</a></td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Kubernetes API Server</td>
+<td>N/A</td>
+<td>kubectl</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td><a href="https://github.com/ansible-collections/kubernetes.core">ansible.kubernetes.core</a></td>
+<td><a href="https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs">hashicorp/kubernetes</a>, 個人少用</td>
+<td><a href="https://github.com/kubernetes-client/python">kubernetes-client/python</a></td>
+</tr>
+<tr>
+<td>Red Hat OpenShift</td>
+<td>Kubernetes API Server</td>
+<td>OpenShift Web Console</td>
+<td>oc / kubectl</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td>redhat.openshift, 個人少用</td>
+<td>N/A</td>
+<td><a href="https://github.com/openshift/openshift-client-python">openshift/openshift-client-python</a></td>
+</tr>
+<tr>
+<td>VMware vSphere with Tanzu</td>
+<td>VMware vCenter 7 (vc) + Custer API</td>
+<td>VMware vCenter</td>
+<td>kubectl vsphere</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td>N/A</td>
+<td>N/A</td>
+<td>N/A</td>
+</tr>
+<tr>
+<td>VMware Tanzu Kubernetes Grid 1.x</td>
+<td>Kubernetes API Server + Custer API</td>
+<td>N/A</td>
+<td>tanzu / kubectl</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td>N/A</td>
+<td>N/A</td>
+<td>N/A</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>N/A</td>
+<td>X Windows</td>
+<td>bash</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.builtin.shell</a></td>
+<td>Depends on Linux Distribution</td>
+<td>N/A</td>
+<td>Built-in Python</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>N/A</td>
+<td>Windows Desktop</td>
+<td>PowerShell</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.windows.win_command</a></td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.windows.win_command</a></td>
+<td>N/A</td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/index.html">ansible.windows</a></td>
+</tr>
+<tr>
+<td>Cisco 2960 Switch</td>
+<td>N/A</td>
+<td>N/A</td>
+<td>IOS CLI</td>
+<td>N/A</td>
+<td><a href="https://github.com/ansible-collections/cisco.ios">ansible.cisco.ios</a></td>
+<td>N/A</td>
+<td>N/A</td>
+</tr>
+</tbody>
+</table>
+<h3 id="azure">Azure</h3>
+<div class="admonition tip">
+<p class="admonition-title">Azure Iac 對策</p>
+<p>先 Terraform，後 ansible.builtin.shell + Azure CLI</p>
+</div>
+<p>基於 <a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/overview">What is Azure Resource Manager?</a> 所述，Azure Resource Manger 提供了如下圖所呈現的統一管理層 (Consistent Management Layer)，提供統一的 API，無論你是使用 Azure Portal (屬於 ARM Template 範疇)、Azure PowerShell、Azure CLI 或者是用 Postman 自己慢慢打 REST API，其實都是呼叫到底層相同的 API Call，理論上並不會有不相同的狀況發生，但實務上你有時會發現上面幾個工具操作有點不一樣，主要原因在於 Azure Resource Manager 上面所提供 SDK 可能還沒實作相關功能、 API Version 還沒升上去或者是根本上呼叫操作的時候是考慮特定狀況而寫死，這些都算是常見的狀況</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/media/overview/consistent-management-layer.png" data-desc-position="bottom"><img alt="" src="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/media/overview/consistent-management-layer.png"></a></p>
+<p>針對 Azure Cloud Provider 部屬和管理上，可以分為 2 個階段:</p>
+<ol>
+<li>平台部署 (Infrastucture Provisioning): 從 0 到 1, 服務從無到有，包含網路、資料庫、虛擬機 VM Size 等等</li>
+<li>平台管理 (Infrastructure Configurations): 從 1 到 2, 既有服務持續維護，不做平台層級的變更</li>
+</ol>
+<h4 id="1-infrastucture-provisioning">關於 1. 平台部署 (Infrastucture Provisioning) 階段</h4>
+<p>選擇上會使用到的工具組合有</p>
+<ol>
+<li>單獨使用 Terraform 所提供的 azurerm</li>
+<li>以 Azure CLI 功能為主，Ansible 或 Shell Script 為輔助管理操作流程</li>
+</ol>
+<p>預設狀況下，你應該都要用 Terraform 完成從無到有的平台部署階段，讓 AzureRM Terraform Provider 直接對 Azure Resource Manager 進行管理，文件可參考 <a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest">hashicorp/terraform-provider-azurerm</a>，故把 Terraform 寫好的確可以加速平台部署速度和管理，但...有時候你會遇到 Terraform 所提供的功能並非是完善的，譬如說 Azure Red Hat OpenShift (aro) 的部署能力直至今日還在 <a href="https://github.com/hashicorp/terraform-provider-azurerm/pull/20266">hashicorp
+/terraform-provider-azurerm - New Resource: azurerm_redhat_openshift_cluster #20266</a> 躺著，你用官方 azurerm 是寫不出來相關功能的，這時候你就需要換下一個做法了</p>
+<p>Azure CLI 跟 Azure PowerShell 畢竟是 Azure 親兒子，相關指令和測試都寫得相當完善，如果你看到新的功能出的時候，多半最新的 Azure CLI 也都有提供對應的指令給你操作了，所以只要遇到太新的服務，Terraform 測不出來，你可以直接換成用 Azure CLI 為主的方式來操作，輔以 Shell Script 或者是 Ansible 來完成整體的操作流程，如果你是單純用 Bash + Azure CLI 的話，風格如範例 <a href="https://github.com/pichuang/compare-iac-implentation/blob/main/azcli-create-private-aro.azcli">Azure CLI + Bash - azcli-create-private-aro.azcli</a></p>
+<p>為何不使用 ARM Template 或 Bicep? 我個人覺得是很難寫，很難將具備邏輯和流程相關的元素寫進去，但一次部署的可以用，但這個太容易被 Terraform 角色取代，或者是忘記將功能寫進去，看看 Azure Red Hat OpenShift 在 Azure Portal 上你是點不出 Private 架構的...除非你自己手動匯入 ARM Template，如範例 <a href="https://github.com/pichuang/compare-iac-implentation/blob/main/arm-template-create-private-aro.json">ARM Template - arm-template-create-private-aro.json</a></p>
+<p>為何不使用 Anisble Module 提供的 <a href="https://docs.ansible.com/ansible/latest/collections/azure/azcollection/index.html">Ansible - Azure.Azcollection</a>? 這個要看狀況，多數不使用的理由跟 Terraform 有些 Azure 服務真的沒實作出來一樣，抑或者是該模組太久沒更新，以 Azure Red Hat OpenShift 為例，<a href="https://docs.ansible.com/ansible/latest/collections/azure/azcollection/azure_rm_openshiftmanagedcluster_module.html"><code>azure.azcollection.azure_rm_openshiftmanagedcluster</code></a> 是 Ansible Module 名稱，雖然模組有是有，但有段時間沒更新了，導致某部分 API 呼叫會失敗，實務上部署不出來，所以最終還是用 Azure CLI 來完成操作。</p>
+<p>但我並不是否定 azure.azcollection 所有的模組，只要是常見的服務，如網路、部署虛擬機等等，使用上都不會有太大問題，所以正確用法是 Azure Collection + Azure CLI 混著用，而不是只用單一個選擇，風格如範例 <a href="https://github.com/pichuang/compare-iac-implentation/blob/main/ansible-create-private-aro.yml">Ansible Playbook - ansible-create-private-aro.yml</a>，常用服務用 azure.azcollection 模組，不常用或新服務用 Azure CLI + Ansible Module - shell, command 來完成整體的操作流程</p>
+<h4 id="2-infrastructure-configurations">關於 2. 平台管理 (Infrastructure Configurations) 階段</h4>
+<p>分為兩個部分看，如果你是管理 PaaS 之類的服務，的確你還是可以繼續使用 Terraform 或者是用 <code>az xxx update</code> 來進行基於平台的設定更新管理，但如果是 VM 層級的服務，需要動到作業系統裡的設定，如 Ubuntu 想要改 Interface IP, Red Hat Enterprise Linux 需要上 sysctl、Windows Server Firewall Allow ICMP 等等偏向作業系統層級的管理，沒意外就是以 Ansible 為主了，Ansible 最有優勢的地方就是 Agentless 這個特性，有 SSH 或 WinRM 就能做後續的作業系統管理了，詳細可以參考小弟之前寫的 <a href="https://blog.pichuang.com.tw/20200309-ansible-30m.html">30 分鐘內從開始到入門的 Ansible</a></p>
+<h3 id="vmware-vsphere">VMware vSphere</h3>
+<div class="admonition tip">
+<p class="admonition-title">VMware vSphere Iac 對策</p>
+<p>首選 Ansible 並大量使用 ansible.community.vmware</p>
+</div>
+<p>雖然 VMware vSphere 是個平台，也有 Terraform Provider 的模組，但實務上如果你不是把它當作 Cloud Provider 的使用方式的話，偏向是一步一步操作的話，可能用 VMware vCenter Web UI 操作居多</p>
+<p>倘若你一定要做 IaC 又以 Ansible 為主的話，你一定會大量用到 <a href="https://docs.ansible.com/ansible/latest/collections/community/vmware/vmware_guest_module.html#examples">community.vmware.vmware_guest</a>，無論是自動化從 VM Template 部署一台新的 VM、針對指定機器開關機、修改 VM Instance，但這模組管理的層級理論上是不會深入到 OS 裡面的，主要都是以 VMware VM instance 角度再做管理，並不涉及到作業系統內部的設定修改，跟 <code>az vm</code> 和 <code>govc vm.clone</code> 有異曲同工之妙</p>
+<h3 id="kubernetes">Kubernetes</h3>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/kubectl.png" data-desc-position="bottom"><img alt="" src="/images/kubectl.png"></a></p>
+<div class="admonition tip">
+<p class="admonition-title">Kubernetes Iac 對策</p>
+<p>針對 Kubernetes 裡面的資源對策 ansible.builtin.shell + kubectl/helm<br>
+針對 Kubernetes 外部的服務對策，回歸到各自平台的管理方式，如 VMware vSphere、Azure、AWS、GCP 等等</p>
+</div>
+<p>Kubernetes 平台同時間包含了平台管理和應用程式部署，最沒問題的部分就是應用程式部署，事情最單純，你找哪一家或者是哪一座都差不多處裡方式，最大的議題是在 Kubernetes 平台管理上</p>
+<p>管理 Kubernetes 平台有 2 個層面要討論</p>
+<ol>
+<li>在 Kubernetes 裡面的資源 (Resource): 主要用 kubectl/helm 指令操作即可，可以搭著 Ansible <a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/shell_module.html">ansible.buitin.shell</a> 來做，這個事情也算小，基本上跟應用程式部署差不多層級，只是比較偏向 Kubernetes 內部視野的平台管理，CNCF CKA / CKAD / CKS 基本上都是考這個範圍的知識</li>
+<li>在 Kubernetes 外面的服務 (Services/Provider): 主要是無法用 kubectl 操作皆屬此類，大多數議題都跟 Kubernetes 議題無關，如 Underlay Networking、節點大小、開關機、External Load Balancer 介接、NetAPP Trident CSI 串接、F5 BIG-IP CIS 整合、Veritas Kubernetes 備份等等，這個是最具挑戰的地方，因為很吃既有方案對接 Kubernetes 整合的理解</li>
+</ol>
+<p>2 個問題可以讓你分清議題</p>
+<ul>
+<li>
+<p>最核心問題是<code>你的 Kubernetes 是誰家的?</code> 這個會影響到你要如何管理 Kubernetes，如公有雲提供的 Kubernetes，如 AKS、EKS、GKE 等，還是廠商提供為主的 Kubernetes，如 Red Hat OpenShift on Bare Metal、Red Hat OpenShift on VMware vSphere、VMware vSphere with Tanzu、VMware Tanzu Kubernetes Grid、Rancher、Rancher 等，或者是自架 DIY 的 Kubernetes</p>
+</li>
+<li>
+<p>其次是 <code>Cluster API 有沒有用?</code> 有用的話，Kubernetes 可以透過 Cluster API Provider 的方式去調度底層資源，架構設計得當的狀況下你不太需要插手，可參考 <a href="https://blog.pichuang.com.tw/slides/20211122-kubernetes-single-multiple-clusters/#p=14">20211122_Kubernetes 多叢集及單叢集架構選擇探討</a>，沒用的話就是回歸到各自底層平台的管理方式，地端我遇到的案子基本上都是沒用的</p>
+</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Kubernetes Solution</th>
+<th>Platform</th>
+<th style="text-align: center;">Cluster API Enabled?</th>
+<th>Kubernetes 外部服務資源管理方式</th>
+<th>Kubernetes 內部資源管理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure Kuberentes Service</td>
+<td>Azure</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>1. az aks<br>2. Terraform</td>
+<td>kubectl/helm</td>
+</tr>
+<tr>
+<td>Red Hat OpenShift 4</td>
+<td>Bare Metal</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/dellemc/openmanage/index.html">ansible.Dellemc.Openmanage</a> 或者是 <a href="https://github.com/HewlettPackard/ilo-ansible-collection">HPE iLo</a>, 這個比較特殊一點</td>
+<td>kubectl/oc/helm</td>
+</tr>
+<tr>
+<td>Red Hat OpenShift 4</td>
+<td>Bare Metal</td>
+<td style="text-align: center;"><img alt="⛔" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26d4.svg" title=":no_entry:"></td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/dellemc/openmanage/index.html">ansible.Dellemc.Openmanage</a> 或者是 <a href="https://github.com/HewlettPackard/ilo-ansible-collection">HPE iLo</a></td>
+<td>kubectl/oc/helm</td>
+</tr>
+<tr>
+<td>Red Hat OpenShift 4</td>
+<td>VMware vSphere</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>VMware vCenter</td>
+<td>kubectl/oc/helm</td>
+</tr>
+<tr>
+<td>Red Hat OpenShift 4</td>
+<td>VMware vSphere</td>
+<td style="text-align: center;"><img alt="⛔" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26d4.svg" title=":no_entry:"></td>
+<td><a href="https://docs.ansible.com/ansible/latest/collections/community/vmware/index.html">ansible.community.vmware</a></td>
+<td>kubectl/oc/helm</td>
+</tr>
+<tr>
+<td>Red Hat OpenShift 4</td>
+<td>Azure</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>Terraform</td>
+<td>kubectl/oc/helm</td>
+</tr>
+<tr>
+<td>Azure Red Hat OpenShift</td>
+<td>Azure</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>Azure CLI</td>
+<td>kubectl/oc/helm</td>
+</tr>
+<tr>
+<td>VMware vSphere with Tanzu</td>
+<td>VMware vSphere</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>VMware vCenter</td>
+<td>kubectl/kapp</td>
+</tr>
+<tr>
+<td>VMware Tanzu Kubernetes Grid 1.x</td>
+<td>VMware vSphere</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>tanzu</td>
+<td>kubectl/kapp</td>
+</tr>
+<tr>
+<td>VMware Tanzu Kubernetes Grid 1.x</td>
+<td>Azure</td>
+<td style="text-align: center;"><img alt="✅" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/2705.svg" title=":white_check_mark:"></td>
+<td>tanzu</td>
+<td>kubectl/kapp</td>
+</tr>
+</tbody>
+</table>
+<p>針對 OpenShift 4 內部資源管理方式，我之前有針對 OpenShift Day 2 Operations 常遇到的管理情境，用 Ansible 寫了不少範例下來可以參考 <a href="https://github.com/pichuang/openshift4-toolbox">pichuang/openshift4-toolbox</a>，例如 Etcd 備份、檢查、叢集開關機、安裝 Service Mesh 皆能寫</p>
+<p>另外 VMware 相關的解決方案 VMware vSphere with Tanzu 和 VMware Tanzu Kubernetes Grid，會相當著重在 VMware vSphere 和 Tanzu Management Cluster (mc)/Supervisor Cluster(sc) 的架構設計上，但這個超出討論範圍，本文不討論</p>
+<h3 id="linux">Linux 作業系統</h3>
+<div class="admonition tip">
+<p class="admonition-title">Linux IaC 對策</p>
+<p>ansible.builtin.shell + Ansible Collections + Shell Script</p>
+</div>
+<p>太多了講不完，網路上參考文章非常多，如果不嫌棄的話可參考 <a href="https://blog.pichuang.com.tw/20200309-ansible-30m.html">30 分鐘內從開始到入門的 Ansible</a> 和 <a href="https://blog.pichuang.com.tw/slides/20190130-introduction-ansible/#p=12">Ansible 技術概觀介紹_20190130</a>，主要先會 2 個就好，其他都是變化而已</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># 1: 對多個伺服器下相同指令</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>ansible<span class="w"> </span>-i<span class="w"> </span>inventory<span class="w"> </span>all<span class="w"> </span>-m<span class="w"> </span>shell<span class="w"> </span>-k<span class="w"> </span>-a<span class="w"> </span>&lt;指令&gt;
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># 2: 將一個檔案或資料夾傳送到多個伺服器上</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># 檔案</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>ansible<span class="w"> </span>-i<span class="w"> </span>inventory<span class="w"> </span>all<span class="w"> </span>-m<span class="w"> </span>copy<span class="w"> </span>-k<span class="w"> </span>-a<span class="w"> </span><span class="s2">"src=/etc/motd dest=/etc/motd"</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># 資料夾</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>ansible<span class="w"> </span>-i<span class="w"> </span>inventory<span class="w"> </span>all<span class="w"> </span>-m<span class="w"> </span>copy<span class="w"> </span>-k<span class="w"> </span>-a<span class="w"> </span><span class="s2">"src=/etc/yum.repos.d/ dest=/etc/yum.repos.d/"</span>
+</code></pre></div>
+<p>為何不使用 Terraform? 普遍 Linux 作業系統都沒有 API 可以讓你呼叫，所以也自然沒有相關模組可以用，都是滿滿的 CLI...</p>
+<h3 id="windows">Windows 作業系統</h3>
+<div class="admonition tip">
+<p class="admonition-title">Windows IaC 對策</p>
+<p><a href="https://docs.ansible.com/ansible/latest/collections/ansible/windows/win_command_module.html#ansible-collections-ansible-windows-win-command-module">ansible.windows.win_command</a> + Ansible Collections + PowerShell Script</p>
+</div>
+<p>採用邏輯跟管理 Linux 作業系統一樣，這邊提供幾個我常用的範例</p>
+<ul>
+<li><a href="https://github.com/pichuang/ansible-windows/blob/master/basic-allow-firewall.yaml">針對 Windows Firewall 開 ICMP request</a></li>
+<li><a href="https://github.com/pichuang/ansible-windows/blob/master/copy-file.yaml">傳特定檔案到所有 Windows Server 上</a></li>
+</ul>
+<p>如果 Windows 已加入網域，我會用 Kerberos 搭配 WinRM over HTTPS，先照 <a href="https://docs.ansible.com/projects/ansible/latest/os_guide/windows_winrm.html">Ansible WinRM 指南</a> 設定 HTTPS listener，伺服器憑證要符合連線用的 FQDN，只對管理端放行 TCP 5986 (文件)</p>
+<p>保留憑證驗證，不用開 Basic，也不用允許未加密連線或調整整台機器的 Execution Policy (文件) <a href="https://docs.ansible.com/projects/ansible/latest/os_guide/windows_winrm.html">Ansible WinRM 指南</a></p>
+<div class="highlight"><span class="filename">group_vars/windows.yml</span><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">ansible_connection</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">winrm</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">ansible_winrm_transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kerberos</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">ansible_winrm_scheme</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="nt">ansible_port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5986</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="nt">ansible_winrm_server_cert_validation</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">validate</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="nt">ansible_winrm_kinit_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">manual</span>
+</code></pre></div>
+<p>Inventory 用主機的 FQDN，控制端依 <a href="https://docs.ansible.com/projects/ansible/latest/os_guide/windows_winrm_kerberos.html">Kerberos 設定指南</a> 先備好 Kerberos ticket 和可信的 CA；若用內部 CA，可透過 <code>ansible_winrm_ca_trust_path</code> 指定 CA 憑證，再跑 <code>ansible windows -i inventory -m ansible.windows.win_ping</code> 確認連線 (文件) <a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/winrm_connection.html#parameter-kerberos_mode">WinRM 連線參數</a></p>
+<p>為何不使用 Terraform? Windows 在作業系統層級上雖說有一票 API 可以用，但現行沒人針對 Windows 撰寫屬於他的 Terraform Provider，我相信以後也不會有。但如果你是說 Hyper-v 開起來的狀況，那...這個就是另外一個討論了，現行兩邊官方是沒支援啦...</p>
+<h2 id="tldr">TL;DR</h2>
+<ol>
+<li>Terraform 搭平台根基</li>
+<li>Ansible 管肚子和黏服務</li>
+<li>GitHub Copilot + OpenAI ChatGPT 上雙 Buff</li>
+</ol>
+<h2 id="qa">Q&amp;A</h2>
+<h3 id="q1-shell-script-ansible">Q1: 要研究一個新服務的時候，我應該要先用 Shell Script 寫還是 Ansible 模組兜?</h3>
+<p>Shell Script 先寫，因為你會有很大時間在研究到底怎麼把 CLI 兜起來，等到兜起來之後，如果有需要分享給其他人執行的話，可以改寫成 Ansible Playbook，會更具可讀性和維護性</p>
+<h3 id="q2-ansible-shell-script">Q2: Ansible 既然什麼都可以做，那是不是都不用學 Shell Script?</h3>
+<p>不，Ansible 強項是 Step by Step 流程控制，但對於文字處理和檔案處理我覺得超級弱，譬如說你用 Ansible 處理 JSON/YAML 格式轉換保證轉到吐血</p>
+<p>解法是用 ansible.builtin.shell 直接呼叫 Shell Script，然後那個 Shell Script 可以在裡面用你常用的工具做檔案處理</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Convert JSON to YAML using Shell Script</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">become</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">vars</span><span class="p">:</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">json_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/input.json</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nt">yaml_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/output.yaml</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span><span class="nt">shell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">covert_json_to_yaml.sh {{ json_file }} {{ yaml_file }}</span>
+</code></pre></div>
+<h3 id="q3-azureansible-ansibleazcollections-terraform">Q3: 針對管理 Azure，Ansible 既然有 ansible.azcollections，那為什麼我還需要用 Terraform 來部署呢?</h3>
+<p>Ansible 並不具備資源相依性處理能力，如果你部署 AKS 服務，但你沒有先把 VNet 之類的服務先弄好，他是沒辦法知道這件事，但 Terraform 可以，所以如果你要用 Ansible 完成類同於 Terraform 的事情，你勢必要花不少時間用 Azure CLI 先理解每一步資源是怎麼被建立起來的，然後再用 Ansible 來實作，時間成本不太合，</p>
+<p>故個人建議可以定調</p>
+<ol>
+<li>平台部署 (Infrastucture Provisioning): Terraform</li>
+<li>平台管理 (Infrastructure Configurations): Ansible</li>
+</ol>
+<h3 id="q4-iac">Q4: 如果只有一套 IaC 要選，選哪套?</h3>
+<p>Ansible 吧，Agenless 特性可以很簡單把一堆奇怪服務像膠水一樣黏在一起，是一個萬能膠等級 DSL</p>
+<h3 id="q5-azure-3-azure-cliterraformansible">Q5: 針對 Azure，起碼有 3 個不同的工具可以選擇 Azure CLI、Terraform、Ansible，那我要怎麼選?</h3>
+<p>先 Terraform，寫不出來用 Azure CLI 硬上看看，如果要將過程自動化，再用 Ansible 包起來</p>
+<p>主要原因是因為模組更新頻率是 REST API &gt; Azure CLI &gt; Terraform &gt;&gt;&gt; Ansible Collections，但多數狀況的使用場景都是常見的服務，所以可以以 Terraform 為主，大多數都有支援</p>
+<h3 id="q6-docker-compose-iac">Q6: 題外話 docker-compose 算不算 IaC 實踐的一環?</h3>
+<p>Yes. 可預測結果、可重複流程、可版控程式碼，是一個很好的 IaC 實踐</p>
+<h3 id="q7-terraform-ansible-shell-script">Q7: 我不會寫 Terraform / Ansible / Shell Script，那要怎麼寫?</h3>
+<p>找廠商服務 (x)，GitHub Copilot 用起來 (o)</p>
+<p>GitHub Copilot 背後技術是由 OpenAI 所提供的 Codex 模型所支援的，而 Codex 模型是基於 GPT-3 所訓練出來的，GPT-3 是一個自然語言處理模型，可以根據輸入的文字或 Comments，自動產生程式碼，相當強悍好用</p>
+<p>但實際上你還是要對這些語言本身要有一點理解，不然會很難判斷 GitHub Copilot 寫出來的東西到底是對還是錯</p>
+<p>如果真的想要有個 24hr 小老師教學的話，就是要用 OpenAI ChatGPT 了</p>
+<h3 id="q8-ansible-puppet-saltstack-chef">Q8: 你這麼推 Ansible，那 Puppet / Saltstack / Chef 情何以堪?</h3>
+<p>我個人太吃 Agentless 設計了，其他三家因為都需要塞 Agent 進去，所以很早期就放棄不太看</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/overview">What is Azure Resource Manager?</a></li>
+<li><a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest">hashicorp/terraform-provider-azurerm</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-azurerm/pull/20266">New Resource: azurerm_redhat_openshift_cluster #20266</a></li>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/azure/azcollection/index.html">Ansible - Azure.Azcollection</a></li>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/azure/azcollection/azure_rm_openshiftmanagedcluster_module.html">azure.azcollection.azure_rm_openshiftmanagedcluster module – Manage Azure Red Hat OpenShift Managed Cluster instance</a></li>
+</ul>
+        
+
+
+
+
+
+
+  
+  
+
+
+        
+  
+
+
+  
+
+
+        
+      
+    </article>
+    
+      <div class="md-sidebar md-sidebar--secondary book-toc" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            
+
+<nav class="md-nav md-nav--secondary" aria-label="本章內容">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      本章內容
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        前言
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#declarative-imperative" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        宣告式 (Declarative) 與命令式 (Imperative)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#azure-red-hat-openshift" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        來個例子: 以部署 Azure Red Hat OpenShift
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        平台分析和個人工具選擇表
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="平台分析和個人工具選擇表">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#azure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Azure
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Azure">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-infrastucture-provisioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        關於 1. 平台部署 (Infrastucture Provisioning) 階段
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-infrastructure-configurations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        關於 2. 平台管理 (Infrastructure Configurations) 階段
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmware-vsphere" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMware vSphere
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kubernetes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kubernetes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linux 作業系統
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows 作業系統
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#qa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q&amp;A
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Q&amp;A">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#q1-shell-script-ansible" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q1: 要研究一個新服務的時候，我應該要先用 Shell Script 寫還是 Ansible 模組兜?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q2-ansible-shell-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q2: Ansible 既然什麼都可以做，那是不是都不用學 Shell Script?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q3-azureansible-ansibleazcollections-terraform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q3: 針對管理 Azure，Ansible 既然有 ansible.azcollections，那為什麼我還需要用 Terraform 來部署呢?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q4-iac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q4: 如果只有一套 IaC 要選，選哪套?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q5-azure-3-azure-cliterraformansible" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q5: 針對 Azure，起碼有 3 個不同的工具可以選擇 Azure CLI、Terraform、Ansible，那我要怎麼選?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q6-docker-compose-iac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q6: 題外話 docker-compose 算不算 IaC 實踐的一環?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q7-terraform-ansible-shell-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q7: 我不會寫 Terraform / Ansible / Shell Script，那要怎麼寫?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#q8-ansible-puppet-saltstack-chef" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q8: 你這麼推 Ansible，那 Puppet / Saltstack / Chef 情何以堪?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+          </div>
+        </div>
+      </div>
+    
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+    </div>
+  
+  
+  
+    
+
+
+
+
+
+<div id="analytics-preferences" lang="zh-TW">
+  <div class="analytics-preferences-actions">
+    <a href="privacy.html">隱私說明</a>
+    <button type="button" aria-haspopup="dialog" aria-controls="analytics-preferences-dialog" hidden="">分析偏好</button>
+  </div>
+  <div id="analytics-preferences-notice" role="status"></div>
+  <dialog id="analytics-preferences-dialog" class="md-typeset" aria-labelledby="analytics-preferences-title" aria-describedby="analytics-preferences-description analytics-preferences-status">
+    <h2 id="analytics-preferences-title">分析偏好</h2>
+    <p id="analytics-preferences-description">本站使用 Google Analytics 統計瀏覽情形。對於歐洲經濟區（EEA，包含歐盟）、英國和瑞士的訪客，本站預設不寫入分析 Cookie。</p>
+    <p id="analytics-preferences-status">目前狀態：使用地區預設值</p>
+    <form method="dialog" class="analytics-preferences-actions">
+      <button type="submit" value="" autofocus="">關閉</button>
+      <button type="submit" value="denied">不允許統計</button>
+      <button type="submit" value="granted">允許統計</button>
+    </form>
+    <a href="privacy.html">隱私說明</a>
+  </dialog>
+</div>
+<script>
+  (() => {
+    const consent = window.blogAnalyticsConsent;
+    const controls = document.getElementById("analytics-preferences");
+    const trigger = controls.querySelector("button");
+    const dialog = controls.querySelector("dialog");
+    const status = document.getElementById("analytics-preferences-status");
+    const notice = document.getElementById("analytics-preferences-notice");
+    // Instant navigation replaces the footer but not the root element.
+    document.documentElement.lang = "zh-Hant";
+    if (!consent || typeof dialog.showModal !== "function") return;
+
+    const messages = {"default": "\u76ee\u524d\u72c0\u614b\uff1a\u4f7f\u7528\u5730\u5340\u9810\u8a2d\u503c", "denied": "\u76ee\u524d\u72c0\u614b\uff1a\u4e0d\u5141\u8a31\u7d71\u8a08", "granted": "\u76ee\u524d\u72c0\u614b\uff1a\u5141\u8a31\u7d71\u8a08"};
+    trigger.addEventListener("click", () => {
+      status.textContent = messages[consent.preference || "default"];
+      // Some browsers do not focus buttons on pointer activation.
+      trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      if (choice === "granted" || choice === "denied") {
+        notice.textContent = consent.setPreference(choice) ? "" : "\u700f\u89bd\u5668\u672a\u80fd\u5132\u5b58\u4f60\u7684\u504f\u597d\u3002\u9019\u6b21\u9078\u64c7\u53ea\u6703\u5957\u7528\u5728\u76ee\u524d\u9801\u9762\u3002";
+      }
+    });
+    dialog.querySelector("a").addEventListener("click", () => dialog.close());
+    trigger.hidden = false;
+  })();
+</script>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/pichuang" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/phil-huang-09b09895" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8c0-14.3 5.7-27.9 15.8-38S39.6 0 53.8 0s27.9 5.7 38 15.8 15.8 23.8 15.8 38c0 29.7-24.1 54.3-53.8 54.3M447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.youtube.com/@pichuang-tw" target="_blank" rel="noopener" title="www.youtube.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://blog.pichuang.com.tw/slides" target="_blank" rel="noopener" title="Slides" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112m-16 432V352c0-8.8 7.2-16 16-16s16 7.2 16 16v160c0 17.7 14.3 32 32 32s32-14.3 32-32V176h128c17.7 0 32-14.3 32-32s-14.3-32-32-32h-16V64h192v192H384v-32h-64v48c0 26.5 21.5 48 48 48h224c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48H368c-26.5 0-48 21.5-48 48v64H197.3c-45.6 0-88.5 21.6-115.6 58.2l-67.4 90.7c-10.5 14.2-7.6 34.2 6.6 44.8s34.2 7.6 44.8-6.6l46.3-62.4V512c0 17.7 14.3 32 32 32s32-14.3 32-32"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["announce.dismiss", "content.code.copy", "content.code.annotate", "navigation.instant", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.path", "navigation.sections", "navigation.indexes", "navigation.expand", "navigation.prune", "navigation.top", "toc.follow", "toc.integrate", "search.suggest", "search.highlight", "header.autohide"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="assets/javascripts/table-code-wrap.js"></script>
+      
+        <script src="assets/javascripts/bandwidth-calculator.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

@@ -1,0 +1,19 @@
+# Phil Huang's Blog
+
+> 中英文技術部落格，記錄雲端平台、網路與系統架構的實作經驗。
+
+## 文章
+
+- [中文文章索引](https://blog.pichuang.com.tw/)
+- [英文文章索引](https://blog.pichuang.com.tw/en/)
+- [About](https://blog.pichuang.com.tw/about.html)
+
+## RSS
+
+- [中文 RSS](https://blog.pichuang.com.tw/feed_rss_created.xml)
+- [English RSS](https://blog.pichuang.com.tw/en/rss.xml)
+
+## Slides
+
+- [中文簡報索引](https://blog.pichuang.com.tw/slides/llms.txt)
+- [English slide index](https://blog.pichuang.com.tw/slides/en/llms.txt)

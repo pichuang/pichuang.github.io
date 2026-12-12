@@ -1,0 +1,2174 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Plan Azure VNet subnets visually: split and join ranges, see Azure-reserved addresses, and get warned when a reserved subnet such as GatewaySubnet is below its minimum size.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+  <meta property="og:title" content="Visual Subnet Calculator (Azure Edition)">
+  <meta property="og:description" content="Plan Azure VNet subnets visually, with Azure-reserved addresses and minimum-size warnings for reserved subnets.">
+  <meta property="og:url" content="https://blog.pichuang.com.tw/azure-subnets.html">
+  <meta property="og:image" content="https://blog.pichuang.com.tw/assets/images/og-azure-subnets.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Visual Subnet Calculator splitting 10.0.0.0/24 into named Azure subnets, with an address space bar and a minimum-size warning on AzureBastionSubnet">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Visual Subnet Calculator (Azure Edition)">
+  <meta name="twitter:description" content="Plan Azure VNet subnets visually, with Azure-reserved addresses and minimum-size warnings for reserved subnets.">
+  <meta name="twitter:image" content="https://blog.pichuang.com.tw/assets/images/og-azure-subnets.png">
+  <link rel="canonical" href="https://blog.pichuang.com.tw/azure-subnets.html">
+  <script>
+    const subnetThemeKey = 'subnet-theme';
+    const subnetThemeMeta = document.querySelector('meta[name="color-scheme"]');
+
+    function readSubnetPreference(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    }
+    function applySubnetTheme(preference) {
+      subnetThemeMeta.content = preference === 'light' || preference === 'dark' ? preference : 'light dark';
+    }
+
+    applySubnetTheme(readSubnetPreference(subnetThemeKey));
+    window.addEventListener('storage', event => {
+      if (event.key !== subnetThemeKey && event.key !== null) return;
+      try {
+        if (event.storageArea === window.localStorage) {
+          applySubnetTheme(event.storageArea.getItem(subnetThemeKey));
+        }
+      } catch {
+        // Keep the current choice when storage is unavailable.
+      }
+    });
+  </script>
+  <title>Visual Subnet Calculator (Azure Edition)</title>
+  <meta name="author" content="Phil Huang <phil.huang@microsoft.com>">
+  <meta name="github" content="github.com/pichuang">
+  <!-- PNG export: html-to-image 1.11.13 (MIT), loaded on demand.
+       Source: https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js -->
+  <!-- Google tag (gtag.js) -->
+  <script src="assets/javascripts/analytics-consent.js"></script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    if (typeof window.gtag !== 'function') {
+      window.gtag = function () { window.dataLayer.push(arguments); };
+    }
+    const pageLocation = new URL(location.href);
+    const gaConfig = {
+      page_referrer: document.referrer ? new URL(document.referrer).origin : '',
+      content_group: 'tools',
+    };
+    if (pageLocation.searchParams.get('ga_debug') === '1') gaConfig.debug_mode = true;
+    // Bookmark query parameters can contain private network addresses.
+    pageLocation.search = '';
+    pageLocation.hash = '';
+    gaConfig.page_location = pageLocation.href;
+    window.gtag('js', new Date());
+    window.gtag('config', 'G-8MQRY98QB2', gaConfig);
+  </script>
+  <script language="javascript" type="text/javascript" defer>
+    // <!--
+
+    var visibleColumns = {
+      subnetname: true, // Set to true to enable Subnet Name column by default
+      subnet: true,
+      netmask: false,
+      range: false,
+      gateway: true,
+      useable: true,
+      hosts: true,
+      divide: true,
+      join: true,
+    };
+
+    var curNetwork = 0;
+    var curMask = 0;
+    var subnetNames = new Map();
+    const draggableSubnetNames = '#subnet-reference :is(tbody[data-copy-field="reserved_name"], tbody[data-drag-name]) .reference-copy';
+    const subnetMinimums = new Map();
+
+    function track(name, params = {}) {
+      try {
+        if (typeof window.gtag === 'function') window.gtag('event', name, params);
+      } catch {
+        // A blocked tag must not interfere with the calculator.
+      }
+    }
+
+    function parseMask(value) {
+      if (!value || /[^0-9]/.test(value)) {
+        return null;
+      }
+      var mask = Number(value);
+      return mask <= 29 ? mask : null;
+    }
+
+    function fieldError(field) {
+      if (field.name === 'network') {
+        return inet_aton(field.value) === null ? 'Enter a valid IPv4 address, such as 192.168.1.0.' : '';
+      }
+      return !field.validity.valid || parseMask(field.value) === null
+        ? 'Enter a whole number from 0 to 29. The mask must be less than 30.'
+        : '';
+    }
+
+    function showFieldMessage(field, message, invalid) {
+      const feedback = document.getElementById(field.dataset.feedback);
+      const changed = feedback.textContent !== message;
+      if (changed) feedback.textContent = message;
+      if (changed && invalid && (field.name === 'network' || field.name === 'netbits')) {
+        track('validation_error', { field: field.name === 'network' ? 'network' : 'mask' });
+      }
+      feedback.hidden = !message;
+      field.setAttribute('aria-invalid', String(invalid));
+      if (message) {
+        field.setAttribute('aria-describedby', feedback.id);
+      } else {
+        field.removeAttribute('aria-describedby');
+      }
+      return changed;
+    }
+
+    function readSubnetMinimums() {
+      const minColumn = document.getElementById('reference-min').cellIndex;
+      document.querySelectorAll(draggableSubnetNames).forEach(button => {
+        const name = button.textContent.trim();
+        const min = button.closest('tr').cells[minColumn].textContent.match(/\/(\d{1,2})\b/);
+        if (min) subnetMinimums.set(name.toLowerCase(), { name, prefix: Number(min[1]) });
+      });
+    }
+
+    function subnetNameWarning(value, prefix) {
+      const entered = value.trim();
+      const minimum = subnetMinimums.get(entered.toLowerCase());
+      if (!minimum) return '';
+      const { name, prefix: min } = minimum;
+      if (entered !== name) {
+        const casing = `Use ${name} (case-sensitive)`;
+        return prefix > min ? `${casing}. This subnet is below the /${min} minimum` : casing;
+      }
+      return prefix > min ? `Below the /${min} minimum for ${name}` : '';
+    }
+
+    function updateNetwork(form, newNetwork, newMask) {
+      var changingMask = rootSubnet && curMask != newMask;
+      if (changingMask && !confirm('You are changing the base network from /' + curMask + ' to /' + newMask + '. This will reset any changes you have made. Proceed?')) {
+        form.elements['network'].value = inet_ntoa(curNetwork);
+        form.elements['netbits'].value = curMask;
+        return;
+      }
+
+      var tmpNetwork = network_address(newNetwork, newMask);
+      var message = '';
+      if (newNetwork != tmpNetwork) {
+        message = 'The network address was not on a network boundary for this mask. It was changed to ' + inet_ntoa(tmpNetwork) + '.';
+        newNetwork = tmpNetwork;
+        form.elements['network'].value = inet_ntoa(tmpNetwork);
+      }
+
+      if (rootSubnet && !changingMask && newNetwork != curNetwork) {
+        moveSubnetNames(curNetwork, newNetwork);
+      }
+      curNetwork = newNetwork;
+      curMask = newMask;
+      if (!rootSubnet || changingMask) {
+        startOver();
+      }
+      else {
+        form.elements['netbits'].value = curMask;
+        recreateTables();
+      }
+      return message;
+    }
+
+    let announceTimer;
+
+    function announce(message) {
+      const announcer = document.getElementById('form-announcer');
+      clearTimeout(announceTimer);
+      announcer.textContent = '';
+      if (message) {
+        announceTimer = setTimeout(() => { announcer.textContent = message; }, 500);
+      }
+    }
+
+    function setUpControls(bookmarkWarnings) {
+      const form = document.forms['calc'];
+      const fields = [form.elements['network'], form.elements['netbits']];
+      const update = document.getElementById('update-network');
+      const reset = document.getElementById('reset-subnets');
+      const share = document.getElementById('copy-share-link');
+      const bookmarkNotice = document.getElementById('bookmark-notice');
+
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        const system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        const effective = subnetThemeMeta.content === 'light dark' ? system : subnetThemeMeta.content;
+        const target = effective === 'dark' ? 'light' : 'dark';
+        const preference = target === system ? null : target;
+        try {
+          if (preference) {
+            window.localStorage.setItem(subnetThemeKey, preference);
+          } else {
+            window.localStorage.removeItem(subnetThemeKey);
+          }
+        } catch {
+          // The choice still applies to the current page.
+        }
+        applySubnetTheme(preference);
+        track('theme_toggle', { theme: target });
+      });
+
+      function showBookmarkNotice() {
+        if (!bookmarkWarnings.length || !bookmarkNotice.hidden) return '';
+        bookmarkNotice.textContent = 'The bookmark contains invalid parameters. ' + bookmarkWarnings.join(' ');
+        bookmarkNotice.hidden = false;
+        return bookmarkNotice.textContent;
+      }
+
+      function announceFeedback(...messages) {
+        const message = messages.filter(Boolean).join(' ');
+        if (message) announce(message);
+      }
+
+      const edited = new Set();
+      for (const field of fields) {
+        field.addEventListener('input', () => {
+          edited.add(field);
+          if (field.getAttribute('aria-invalid') === 'false' || !fieldError(field)) {
+            if (showFieldMessage(field, '', false)) announce('');
+          }
+        });
+        field.addEventListener('blur', () => {
+          let feedback = '';
+          if (edited.delete(field)) {
+            const error = fieldError(field);
+            if (showFieldMessage(field, error, Boolean(error))) {
+              feedback = error;
+              if (!error) announce('');
+            }
+          }
+          announceFeedback(feedback, showBookmarkNotice());
+        });
+      }
+
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        edited.clear();
+        const invalidFields = fields.filter(field => {
+          const error = fieldError(field);
+          showFieldMessage(field, error, Boolean(error));
+          return error;
+        });
+        const bookmarkMessage = showBookmarkNotice();
+        if (invalidFields.length) {
+          const firstInvalid = invalidFields[0];
+          const focusedError = document.activeElement === firstInvalid ? fieldError(firstInvalid) : '';
+          announce('');
+          firstInvalid.focus();
+          announceFeedback(focusedError, bookmarkMessage);
+          return;
+        }
+        const message = updateNetwork(form, inet_aton(fields[0].value), parseMask(fields[1].value));
+        if (message !== undefined) track('subnet_calculate', { base_prefix: curMask });
+        showFieldMessage(fields[0], message || '', false);
+        announceFeedback(message, bookmarkMessage);
+      });
+
+      for (const button of [update, reset, share]) {
+        button.addEventListener('pointerdown', event => {
+          // A blur error can move a button before the pointer is released.
+          if (fields.includes(document.activeElement)) event.preventDefault();
+        });
+      }
+      reset.addEventListener('click', () => {
+        if (confirm('This will reset all subnet divisions you have made. Proceed?')) startOver();
+      });
+      document.getElementById('column-options').addEventListener('change', event => {
+        if (event.target.type === 'checkbox') toggleColumn(event.target);
+      });
+    }
+
+    function startOver() {
+      rootSubnet = [0, 0, null];
+      recreateTables();
+    }
+
+    function recreateTables() {
+      // Update header visibility
+      for (const name in visibleColumns) {
+        document.getElementById(name + 'Header').style.display = visibleColumns[name] ? 'table-cell' : 'none';
+      }
+
+      var calcbody = document.getElementById('calcbody');
+      if (!calcbody) {
+        throw new Error('Subnet table body not found');
+      }
+
+      calcbody.replaceChildren();
+
+      updateNumChildren(rootSubnet);
+      updateDepthChildren(rootSubnet);
+
+      var previousSubnetNames = subnetNames;
+      subnetNames = new Map();
+      const segments = document.createDocumentFragment();
+      createRow(calcbody, segments, rootSubnet, curNetwork, curMask, [curMask, rootSubnet[1], rootSubnet], rootSubnet[0], previousSubnetNames);
+      const addressMap = document.getElementById('address-map-segments');
+      addressMap.style.setProperty('--address-map-count', calcbody.rows.length);
+      addressMap.replaceChildren(segments);
+      updateAddressMapSummary(calcbody.rows.length);
+      document.getElementById('address-map-start').textContent = inet_ntoa(curNetwork);
+      document.getElementById('address-map-end').textContent = inet_ntoa(subnet_last_address(curNetwork, curMask));
+
+      document.getElementById('joinHeader').colSpan = (rootSubnet[0] > 0 ? rootSubnet[0] : 1);
+
+      // Store the bookmark for the rendered results, not the unsubmitted form.
+      document.getElementById('copy-share-link').dataset.sharePath =
+        location.pathname + '?network=' + inet_ntoa(curNetwork) + '&mask=' + curMask + '&division=' + binToAscii(nodeToString(rootSubnet));
+    }
+
+    function nodeToString(node) {
+      if (node[2]) {
+        return '1' + nodeToString(node[2][0]) + nodeToString(node[2][1]);
+      }
+      else {
+        return '0';
+      }
+    }
+
+    function binToAscii(str) {
+      var curOut = '';
+      var curBit = 0;
+      var curChar = 0;
+
+      for (var i = 0; i < str.length; i++) {
+        if (str.charAt(i) == '1') {
+          curChar |= 1 << curBit;
+        }
+        curBit++;
+        if (curBit > 3) {
+          curOut += curChar.toString(16);
+          curChar = 0;
+          curBit = 0;
+        }
+      }
+      if (curBit > 0) {
+        curOut += curChar.toString(16);
+      }
+      return str.length + '.' + curOut;
+    }
+
+    function asciiToBin(str) {
+      var res = /^([1-9][0-9]*)\.([0-9a-f]+)$/.exec(str);
+      if (!res || res[0] !== str) {
+        return null;
+      }
+      var len = Number(res[1]);
+      var encoded = res[2];
+      if (Math.ceil(len / 4) !== encoded.length ||
+          parseInt(encoded.charAt(encoded.length - 1), 16) >> ((len - 1) % 4 + 1)) {
+        return null;
+      }
+      var out = '';
+      for (var i = 0; i < len; i++) {
+        var ch = parseInt(encoded.charAt(Math.floor(i / 4)), 16);
+        var pos = i % 4;
+        out += (ch & (1 << pos) ? '1' : '0');
+      }
+      return out;
+    }
+
+    function createRow(calcbody, segments, node, address, mask, labels, depth, previousSubnetNames) {
+      if (node[2]) {
+        var newlabels = labels;
+        newlabels.push(mask + 1);
+        newlabels.push(node[2][0][1]);
+        newlabels.push(node[2][0]);
+        createRow(calcbody, segments, node[2][0], address, mask + 1, newlabels, depth - 1, previousSubnetNames);
+
+        newlabels = new Array();
+        newlabels.push(mask + 1);
+        newlabels.push(node[2][1][1]);
+        newlabels.push(node[2][1]);
+        createRow(calcbody, segments, node[2][1], address + subnet_addresses(mask + 1), mask + 1, newlabels, depth - 1, previousSubnetNames);
+      }
+      else {
+        var newRow = document.createElement('TR');
+        const addressText = inet_ntoa(address);
+        const cidr = addressText + '/' + mask;
+        newRow.id = 'subnet-row-' + cidr;
+        newRow.tabIndex = -1;
+        calcbody.appendChild(newRow);
+        const subnetName = previousSubnetNames.get(cidr) || '';
+        if (subnetName) {
+          subnetNames.set(cidr, subnetName);
+        }
+        const updateSegmentName = appendAddressMapSegment(segments, newRow, cidr, mask);
+        updateSegmentName(subnetName);
+
+        /* subnet name */
+        if (visibleColumns.subnetname) {
+          var newCell = document.createElement('TD');
+          var subnetInput = document.createElement('input');
+          subnetInput.setAttribute('type', 'text');
+          subnetInput.id = 'subnetname-' + cidr;
+          subnetInput.setAttribute('name', 'subnetname');
+          subnetInput.setAttribute('maxlength', '80');
+          subnetInput.setAttribute('value', subnetName);
+          subnetInput.setAttribute('autocapitalize', 'none');
+          subnetInput.setAttribute('autocorrect', 'off');
+          subnetInput.spellcheck = false;
+          const feedback = document.createElement('p');
+          feedback.className = 'field-feedback subnet-name-feedback';
+          feedback.id = subnetInput.id + '-feedback';
+          subnetInput.dataset.feedback = feedback.id;
+          const checkName = (announceChange = false) => {
+            const message = subnetNameWarning(subnetInput.value, mask);
+            if (showFieldMessage(subnetInput, message, Boolean(message)) && announceChange) announce(message);
+          };
+          subnetInput.oninput = function () {
+            if (subnetInput.value) {
+              subnetNames.set(cidr, subnetInput.value);
+            } else {
+              subnetNames.delete(cidr);
+            }
+            updateSegmentName(subnetInput.value);
+            updateAddressMapSummary(calcbody.rows.length);
+            checkName(true);
+          };
+          const label = document.createElement('label');
+          label.className = 'visually-hidden';
+          label.htmlFor = subnetInput.id;
+          label.textContent = 'Subnet name for ' + cidr;
+          newCell.append(label, subnetInput, feedback);
+          newRow.appendChild(newCell);
+          checkName();
+        }
+
+        /* subnet address */
+        if (visibleColumns.subnet) {
+          var newCell = document.createElement('TH');
+          newCell.scope = 'row';
+          newCell.className = 'copyable';
+          setCopyValue(newCell, 'copy-subnet-' + cidr, cidr, 'subnet_address');
+          newRow.appendChild(newCell);
+        }
+
+        var addressFirst = address;
+        var addressLast = subnet_last_address(address, mask);
+        /* Special for Azure Subnet */
+        /* Azure also reserves five IP addresses in each subnet for internal use: the first 4 and the 1 IP addresses. */
+        var useableFirst = address + 1 + 3;
+        var useableLast = addressLast - 1;
+        var numHosts;
+        var addressRange;
+        let usableRange;
+
+        if (mask == 32) {
+          addressRange = inet_ntoa(addressFirst);
+          usableRange = addressRange;
+          numHosts = 1;
+        }
+        else {
+          addressRange = inet_ntoa(addressFirst) + ' - ' + inet_ntoa(addressLast);
+          if (mask == 31) {
+            usableRange = addressRange;
+            numHosts = 2;
+          }
+          else {
+            usableRange = inet_ntoa(useableFirst) + ' - ' + inet_ntoa(useableLast);
+            numHosts = (1 + useableLast - useableFirst);
+          }
+        }
+
+        /* netmask */
+        if (visibleColumns.netmask) {
+          var newCell = document.createElement('TD');
+          setCopyValue(newCell, 'copy-netmask-' + cidr, inet_ntoa(subnet_netmask(mask)));
+          newRow.appendChild(newCell);
+        }
+
+        /* range of addresses */
+        if (visibleColumns.range) {
+          var newCell = document.createElement('TD');
+          setCopyValue(newCell, 'copy-range-' + cidr, addressRange);
+          newRow.appendChild(newCell);
+        }
+
+        if (visibleColumns.gateway) {
+          const gatewayCell = document.createElement('TD');
+          gatewayCell.setAttribute('data-copyable', '');
+          setCopyValue(gatewayCell, 'copy-gateway-' + cidr, inet_ntoa(address + 1), 'gateway');
+          newRow.appendChild(gatewayCell);
+        }
+
+        /* useable addresses */
+        if (visibleColumns.useable) {
+          var newCell = document.createElement('TD');
+          setCopyValue(newCell, 'copy-usable-' + cidr, usableRange, 'usable_range');
+          newRow.appendChild(newCell);
+        }
+
+        /* Hosts */
+        if (visibleColumns.hosts) {
+          var newCell = document.createElement('TD');
+          setCopyValue(newCell, 'copy-hosts-' + cidr, numHosts, 'hosts');
+          newRow.appendChild(newCell);
+        }
+
+        /* actions */
+
+        if (visibleColumns.divide) {
+          const newCell = document.createElement('TD');
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'divide-action';
+          button.textContent = 'Divide';
+          button.setAttribute('aria-label', 'Divide ' + cidr);
+          if (mask == 29) {
+            button.disabled = true;
+            button.classList.add('disabledAction');
+          } else {
+            const firstCidr = addressText + '/' + (mask + 1);
+            button.onclick = function () {
+              const restoreFocus = document.activeElement === button;
+              divide(node, cidr, firstCidr);
+              track('subnet_divide', { from_prefix: mask, to_prefix: mask + 1 });
+              if (restoreFocus) focusSubnetRow(firstCidr);
+              announceSubnetWarning(firstCidr);
+            };
+          }
+          newCell.appendChild(button);
+          newRow.appendChild(newCell);
+        }
+
+        if (visibleColumns.join) {
+          var colspan = depth - node[0];
+
+          for (var i = (labels.length / 3) - 1; i >= 0; i--) {
+            const labelMask = labels[i * 3];
+            var rowspan = labels[(i * 3) + 1];
+            const joinnode = labels[(i * 3) + 2];
+
+            const newCell = document.createElement('TD');
+            newCell.headers = 'joinHeader';
+            newCell.rowSpan = (rowspan > 1 ? rowspan : 1);
+            newCell.colSpan = (colspan > 1 ? colspan : 1);
+
+            const prefix = '/' + labelMask;
+            if (i == (labels.length / 3) - 1) {
+              newCell.className = 'maskSpan';
+              newCell.textContent = prefix;
+            }
+            else {
+              const parentCidr = addressText + prefix;
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'join-action';
+              button.setAttribute('aria-label', 'Join ' + parentCidr);
+              button.onclick = function () {
+                const restoreFocus = document.activeElement === button;
+                join(joinnode, cidr, parentCidr);
+                track('subnet_join', { from_prefix: mask, to_prefix: labelMask });
+                if (restoreFocus) focusSubnetRow(parentCidr);
+                announceSubnetWarning(parentCidr);
+              };
+              const bar = document.createElement('span');
+              bar.className = 'join-bar';
+              bar.setAttribute('aria-hidden', 'true');
+              button.append(bar, prefix);
+              newCell.className = 'maskSpanJoinable';
+              newCell.appendChild(button);
+            }
+
+            newRow.appendChild(newCell);
+
+            colspan = 1; // reset for subsequent cells
+          }
+        }
+      }
+
+    }
+
+    function updateAddressMapSummary(subnetCount) {
+      const addresses = subnet_addresses(curMask).toLocaleString('en');
+      document.getElementById('address-map-summary').textContent =
+        `VNet address ${inet_ntoa(curNetwork)}/${curMask} · ${addresses} addresses · ${subnetCount.toLocaleString('en')} subnets · ${subnetNames.size.toLocaleString('en')} named`;
+    }
+
+    function appendAddressMapSegment(segments, row, cidr, mask) {
+      const addresses = subnet_addresses(mask);
+      const item = document.createElement('li');
+      item.style.flexGrow = addresses;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'address-map-segment';
+      button.onclick = () => {
+        row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        focusSubnetRow(cidr);
+      };
+
+      const label = document.createElement('span');
+      label.className = 'address-map-label';
+      const nameLabel = document.createElement('span');
+      nameLabel.className = 'address-map-name';
+      label.append(nameLabel, '/' + mask);
+      button.append(label);
+      item.append(button);
+      segments.append(item);
+
+      const highlight = active => {
+        row.classList.toggle('address-map-highlight', active);
+        button.classList.toggle('address-map-highlight', active);
+      };
+      for (const element of [row, button]) {
+        element.addEventListener('pointerenter', event => {
+          if (event.pointerType !== 'touch') highlight(true);
+        });
+        element.addEventListener('pointerleave', () => highlight(false));
+      }
+
+      const addressCount = addresses.toLocaleString('en');
+      return name => {
+        nameLabel.textContent = name;
+        button.classList.toggle('address-map-named', Boolean(name));
+        button.setAttribute('aria-label', `${name || 'Unnamed'}, ${cidr}, ${addressCount} addresses`);
+      };
+    }
+
+    function focusSubnetRow(cidr) {
+      const row = document.getElementById('subnet-row-' + cidr);
+      const action = row.querySelector('.divide-action:enabled') || row.querySelector('.join-action');
+      (action || row.querySelector('[name=subnetname]') || row).focus();
+    }
+
+    function announceSubnetWarning(cidr) {
+      announce(document.getElementById('subnetname-' + cidr + '-feedback')?.textContent);
+    }
+
+    // Keep each subnet's name at the same offset when only the base network address changes.
+    function moveSubnetNames(oldNetwork, newNetwork) {
+      const moved = new Map();
+      subnetNames.forEach((name, cidr) => {
+        const [address, mask] = cidr.split('/');
+        moved.set(inet_ntoa(newNetwork + (inet_aton(address) - oldNetwork)) + '/' + mask, name);
+      });
+      subnetNames = moved;
+    }
+
+    function copySubnetName(from, to) {
+      if (subnetNames.has(from)) {
+        subnetNames.set(to, subnetNames.get(from));
+      }
+    }
+
+    function divide(node, parentCidr, firstCidr) {
+      copySubnetName(parentCidr, firstCidr);
+      node[2] = [[0, 0, null], [0, 0, null]];
+      recreateTables();
+    }
+
+    function join(node, firstCidr, parentCidr) {
+      copySubnetName(firstCidr, parentCidr);
+      node[2] = null;
+      recreateTables();
+    }
+
+    function updateNumChildren(node) {
+      if (node[2] == null) {
+        node[1] = 0;
+        return 1;
+      }
+      else {
+        node[1] = updateNumChildren(node[2][0]) + updateNumChildren(node[2][1]);
+        return node[1];
+      }
+    }
+
+    function updateDepthChildren(node) {
+      if (node[2] == null) {
+        node[0] = 0;
+        return 1;
+      }
+      else {
+        node[0] = updateDepthChildren(node[2][0]) + updateDepthChildren(node[2][1]);
+        return node[1];
+      }
+    }
+
+
+    var rootSubnet;
+
+    // each node is Array:
+    // [0] => depth of children, total number of visible children, children
+
+
+    function inet_ntoa(addrint) {
+      return ((addrint >> 24) & 0xff) + '.' +
+        ((addrint >> 16) & 0xff) + '.' +
+        ((addrint >> 8) & 0xff) + '.' +
+        (addrint & 0xff);
+    }
+
+    function inet_aton(addrstr) {
+      var re = /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/;
+      var res = re.exec(addrstr);
+
+      if (res === null || res[0] !== addrstr) {
+        return null;
+      }
+
+      for (var i = 1; i <= 4; i++) {
+        if (res[i] < 0 || res[i] > 255) {
+          return null;
+        }
+      }
+
+      return (res[1] << 24) | (res[2] << 16) | (res[3] << 8) | res[4];
+    }
+
+    function network_address(ip, mask) {
+      var maskbits = 0;
+      for (var i = 31 - mask; i >= 0; i--) {
+        ip &= ~1 << i;
+      }
+      return ip;
+    }
+
+    function subnet_addresses(mask) {
+      return 2 ** (32 - mask);
+    }
+
+    function subnet_last_address(subnet, mask) {
+      return subnet + subnet_addresses(mask) - 1;
+    }
+
+    function subnet_netmask(mask) {
+      return network_address(0xffffffff, mask);
+    }
+
+
+    function calcOnLoad() {
+      var args = new URLSearchParams(location.search);
+      var form = document.forms['calc'];
+      var network = inet_aton(args.get('network'));
+      var mask = parseMask(args.get('mask'));
+      curMask = mask === null ? parseMask(form.elements['netbits'].defaultValue) : mask;
+      curNetwork = network_address(network === null ? inet_aton(form.elements['network'].defaultValue) : network, curMask);
+      form.elements['network'].value = inet_ntoa(curNetwork);
+      form.elements['netbits'].value = curMask;
+
+      var division = asciiToBin(args.get('division'));
+      var cursor = { index: 0 };
+      var loaded = division && loadNode(division, curMask, cursor);
+      var validDivision = loaded && cursor.index === division.length;
+      rootSubnet = validDivision ? loaded : [0, 0, null];
+      recreateTables();
+      if (network !== null && mask !== null && validDivision) {
+        track('bookmark_restore', { base_prefix: curMask, subnet_count: document.getElementById('calcbody').rows.length });
+      }
+
+      const bookmarkWarnings = [];
+      if (args.has('network') && network === null) {
+        bookmarkWarnings.push('The network address is invalid, so the default network was used.');
+      }
+      if (args.has('mask') && mask === null) {
+        bookmarkWarnings.push('The mask must be a whole number from 0 to 29, so the default mask was used.');
+      }
+      if (args.has('division') && !validDivision) {
+        bookmarkWarnings.push('The subnet divisions could not be restored.');
+      }
+      setUpControls(bookmarkWarnings);
+
+      const subnetName = readSubnetPreference('subnetnameHeader');
+      if (subnetName) {
+        document.getElementById("subnetnameHeader").textContent = subnetName;
+      }
+    }
+
+    function loadNode(division, mask, cursor) {
+      var bit = division.charAt(cursor.index++);
+      if (bit === '0') {
+        return [0, 0, null];
+      }
+      if (bit !== '1' || mask >= 29) {
+        return null;
+      }
+      var left = loadNode(division, mask + 1, cursor);
+      var right = left && loadNode(division, mask + 1, cursor);
+      return right ? [0, 0, [left, right]] : null;
+    }
+
+    function toggleColumn(cb) {
+      visibleColumns[cb.id.substr(3)] = cb.checked;
+      recreateTables();
+    }
+
+    function createCopyButton(targetId, label) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('command', '--copy');
+      button.setAttribute('commandfor', targetId);
+      button.textContent = label;
+      return button;
+    }
+
+    function setCopyValue(cell, id, value, field) {
+      cell.id = id;
+      cell.classList.add('copy-cell');
+      const button = createCopyButton(id, value);
+      button.className = 'copy-value';
+      if (field) button.dataset.copyField = field;
+      button.setAttribute('aria-describedby', 'copy-value-hint');
+      cell.replaceChildren(button);
+    }
+
+    function addCopyFunctionality() {
+      const status = document.getElementById('copy-status');
+      const message = document.getElementById('copy-status-message');
+      const detail = document.getElementById('copy-status-detail');
+      let anchor;
+      let timeout;
+      let lastAnnouncement = '';
+
+      function positionStatus() {
+        if (!anchor) return;
+        const bounds = anchor.isConnected && anchor.getBoundingClientRect();
+        const width = document.documentElement.clientWidth;
+        const height = document.documentElement.clientHeight;
+        const visible = bounds && bounds.bottom > 0 && bounds.top < height &&
+          bounds.right > 0 && bounds.left < width;
+        status.classList.toggle('is-visible', Boolean(visible));
+        if (!visible) return;
+
+        const gap = 6;
+        const centered = bounds.left + (bounds.width - status.offsetWidth) / 2;
+        const left = Math.max(gap, Math.min(centered, width - status.offsetWidth - gap));
+        const above = bounds.top - status.offsetHeight - gap;
+        status.style.left = left + 'px';
+        status.style.top = (above >= gap ? above : bounds.bottom + gap) + 'px';
+      }
+
+      function report(button, text, suffix = '', duration = 1500) {
+        clearTimeout(timeout);
+        anchor = button;
+        const announcement = text + suffix;
+        if (announcement === lastAnnouncement) suffix += '\u00a0';
+        lastAnnouncement = text + suffix;
+        message.textContent = text;
+        detail.textContent = suffix;
+        positionStatus();
+        timeout = setTimeout(() => {
+          anchor = null;
+          status.classList.remove('is-visible');
+          message.textContent = '';
+          detail.textContent = '';
+        }, duration);
+      }
+
+      // Some browsers and embedded webviews reject the async Clipboard API
+      // (no permission, lost focus, insecure frame); fall back to execCommand.
+      async function writeClipboard(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          const active = document.activeElement;
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.inset = '0 auto auto 0';
+          area.style.opacity = '0';
+          document.body.append(area);
+          area.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch { ok = false; }
+          area.remove();
+          active?.focus({ preventScroll: true });
+          return ok;
+        }
+      }
+
+      async function copy(button, text, field = button.dataset.copyField) {
+        if (button.id === 'copy-share-link') {
+          track('share_link_copy');
+        } else if (field) {
+          track('subnet_copy_value', { field });
+        }
+        if (!(await writeClipboard(text))) {
+          report(button, 'Could not copy to clipboard');
+          return;
+        }
+        if (button.id === 'copy-share-link') {
+          report(button, 'Share link copied');
+        } else {
+          report(button, 'Copied', ': ' + text);
+        }
+      }
+
+      const hasInvokerCommands = 'CommandEvent' in window;
+      if (hasInvokerCommands) {
+        document.addEventListener('command', event => {
+          if (event.command === '--copy') copy(event.source, event.target.innerText.trim());
+        }, true);
+      }
+      document.addEventListener('click', event => {
+        if (event.defaultPrevented || !(event.target instanceof Element)) return;
+        const button = event.target.closest('button');
+        if (button) {
+          if (button.id === 'copy-share-link') {
+            copy(button, new URL(button.dataset.sharePath, location.href).href);
+          } else if (button.classList.contains('reference-copy')) {
+            copy(button, button.textContent.trim(), button.closest('tbody').dataset.copyField);
+          } else if (!hasInvokerCommands && button.getAttribute('command') === '--copy') {
+            const target = document.getElementById(button.getAttribute('commandfor'));
+            if (target) copy(button, target.innerText.trim());
+          }
+          return;
+        }
+        const cell = event.target.closest('.copy-cell');
+        if (cell) cell.querySelector('button[command="--copy"]').click();
+      });
+      const download = document.getElementById('download-png');
+      const copyImage = document.getElementById('copy-image');
+      download.addEventListener('click', () => exportTableImage(download, report));
+      copyImage.addEventListener('click', () => exportTableImage(copyImage, report, true));
+      window.addEventListener('scroll', positionStatus, true);
+      window.addEventListener('resize', positionStatus);
+      setupReservedNameDrag();
+    }
+
+    // Drag a reserved subnet name from the reference table onto a Subnet name field.
+    function setupReservedNameDrag() {
+      const type = 'application/x-azure-subnet-name';
+      document.querySelectorAll(draggableSubnetNames).forEach(button => {
+        button.draggable = true;
+        button.title = 'Copy name, or drag it onto a Subnet name field';
+        button.addEventListener('dragstart', event => {
+          const name = button.textContent.trim();
+          event.dataTransfer.setData(type, name);
+          event.dataTransfer.setData('text/plain', name);
+          event.dataTransfer.effectAllowed = 'copy';
+          document.body.classList.add('dragging-subnet-name');
+        });
+        button.addEventListener('dragend', () => document.body.classList.remove('dragging-subnet-name'));
+      });
+      const target = event => event.target instanceof Element && event.target.closest('input[name="subnetname"]');
+      document.addEventListener('dragover', event => {
+        const input = target(event);
+        if (!input || !event.dataTransfer.types.includes(type)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        input.classList.add('drop-target');
+      });
+      document.addEventListener('dragleave', event => {
+        const input = target(event);
+        if (input) input.classList.remove('drop-target');
+      });
+      document.addEventListener('drop', event => {
+        const input = target(event);
+        if (!input || !event.dataTransfer.types.includes(type)) return;
+        event.preventDefault();
+        input.classList.remove('drop-target');
+        input.value = event.dataTransfer.getData(type);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+        track('reserved_name_drop');
+      });
+    }
+
+    let exportRenderer;
+    const exportLoadError = new Error('Could not load the PNG export component. Try again.');
+
+    function loadExportRenderer() {
+      if (!exportRenderer) {
+        const script = document.createElement('script');
+        script.src = 'assets/vendor/html-to-image-1.11.13.js';
+        exportRenderer = new Promise((resolve, reject) => {
+          script.onload = () => {
+            if (typeof window.htmlToImage?.toBlob === 'function') {
+              resolve(window.htmlToImage);
+            } else {
+              reject(exportLoadError);
+            }
+          };
+          script.onerror = () => reject(exportLoadError);
+          document.head.append(script);
+        }).catch(error => {
+          script.remove();
+          exportRenderer = undefined;
+          throw error;
+        });
+      }
+      return exportRenderer;
+    }
+
+    function savePNG(blob) {
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      const now = new Date();
+      const pad = value => String(value).padStart(2, '0');
+      const date = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate());
+      const time = pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+      link.href = url;
+      link.download = 'azure-subnet-' + date + '-' + time + '.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function createExportImage() {
+      const source = document.querySelector('.calc');
+      const table = source.cloneNode(true);
+      table.querySelectorAll('caption, #divideHeader, #joinHeader, [headers="joinHeader"]')
+        .forEach(element => element.remove());
+      for (const header of table.querySelectorAll('thead th')) {
+        if (header.style.display === 'none') header.remove();
+      }
+      table.querySelectorAll('.divide-action').forEach(button => button.closest('td').remove());
+      table.querySelectorAll('.copy-value').forEach(button => {
+        button.parentElement.classList.remove('copy-cell');
+        button.replaceWith(button.textContent);
+      });
+      table.querySelectorAll('label').forEach(label => label.remove());
+      table.querySelectorAll('input[name="subnetname"]').forEach(input => {
+        input.parentElement.classList.add('export-subnet-name');
+        input.replaceWith(document.getElementById(input.id).value);
+      });
+      table.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+
+      const image = document.createElement('div');
+      image.className = 'export-image';
+      image.style.minWidth = Math.ceil(source.getBoundingClientRect().width) + 'px';
+      image.style.backgroundColor = getComputedStyle(source).backgroundColor;
+      const now = new Date();
+      const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+        .map(value => String(value).padStart(2, '0')).join('-');
+      const title = document.createElement('h2');
+      title.textContent = `Azure subnets for ${inet_ntoa(curNetwork)}/${curMask} \u00b7 ${date}`;
+      image.append(title);
+      if (table.tHead.rows[0].cells.length) {
+        image.append(table);
+      } else {
+        const message = document.createElement('p');
+        message.textContent = 'No subnet data columns are selected.';
+        image.append(message);
+      }
+      return image;
+    }
+
+    async function createPNGBlob() {
+      const renderer = await loadExportRenderer();
+      const image = createExportImage();
+      const frame = document.createElement('div');
+      frame.className = 'export-frame';
+      frame.inert = true;
+      frame.setAttribute('aria-hidden', 'true');
+      frame.append(image);
+      document.body.append(frame);
+      try {
+        const bounds = image.getBoundingClientRect();
+        const blob = await renderer.toBlob(image, {
+          backgroundColor: image.style.backgroundColor,
+          width: Math.ceil(bounds.width),
+          height: Math.ceil(bounds.height),
+          pixelRatio: Math.min(Math.max(window.devicePixelRatio, 2), 3),
+          skipAutoScale: true,
+          skipFonts: true,
+        });
+        if (!blob) throw new Error('PNG encoding returned no data.');
+        return blob;
+      } finally {
+        frame.remove();
+      }
+    }
+
+    async function exportTableImage(button, report, copyImage = false) {
+      const label = button.textContent;
+      const hadFocus = document.activeElement === button;
+      button.disabled = true;
+      button.textContent = 'Creating PNG...';
+      const reportResult = message => report(button, message, '', 5000);
+      let result = 'error';
+      try {
+        const blobPromise = createPNGBlob();
+        let fallback = '';
+        if (copyImage) {
+          if (window.isSecureContext && typeof window.ClipboardItem === 'function' &&
+              typeof navigator.clipboard?.write === 'function') {
+            try {
+              // Safari requires both the item and the write call in the original click.
+              const write = navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+              await Promise.all([write, blobPromise]);
+              result = 'success';
+              reportResult('Subnet image copied to the clipboard.');
+              return;
+            } catch {
+              fallback = 'Could not copy the image to the clipboard.';
+            }
+          } else {
+            fallback = 'Image clipboard is unavailable in this browser or context.';
+          }
+        }
+        savePNG(await blobPromise);
+        result = fallback ? 'fallback_download' : 'success';
+        reportResult(fallback ? fallback + ' PNG download started instead.' : 'PNG download started.');
+      } catch (error) {
+        reportResult(error === exportLoadError ? error.message : 'Could not export PNG. Try again.');
+      } finally {
+        button.textContent = label;
+        button.disabled = false;
+        if (hadFocus && document.activeElement === document.body) button.focus({ preventScroll: true });
+        track(copyImage ? 'image_copy' : 'image_download', { result });
+      }
+    }
+
+    window.onload = function () {
+      readSubnetMinimums();
+      calcOnLoad();
+      addCopyFunctionality();
+    };
+
+    //-->
+  </script>
+
+  <link rel="preload" href="assets/fonts/cascadia-mono-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+  <style type="text/css">
+    /* Cascadia Mono (SIL OFL 1.1), latin subset, see assets/fonts/CascadiaMono-OFL.txt */
+    @font-face {
+      font-family: "Cascadia Mono Web";
+      src: url("assets/fonts/cascadia-mono-latin-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+
+    :root {
+      color-scheme: light dark;
+      --cp-bg-light: #f5f7fa;
+      --cp-bg-dark: #0f1419;
+      --cp-surface-light: #ffffff;
+      --cp-surface-dark: #171d24;
+      --cp-soft-light: #eef2f7;
+      --cp-soft-dark: #202833;
+      --cp-text-light: #1b1f24;
+      --cp-text-dark: #e6ebf0;
+      --cp-muted-light: #545d68;
+      --cp-muted-dark: #a3adb8;
+      --cp-border-light: #8a94a0;
+      --cp-border-dark: #5f6b78;
+      --cp-accent-light: #0062c3;
+      --cp-accent-dark: #6cb4ff;
+      --cp-accent-fg-light: #ffffff;
+      --cp-accent-fg-dark: #0b1520;
+      --cp-link-light: #0062c3;
+      --cp-link-dark: #6cb4ff;
+      --cp-danger-light: #b3261e;
+      --cp-danger-dark: #ff8a80;
+      --cp-bg: var(--cp-bg-light);
+      --cp-surface: var(--cp-surface-light);
+      --cp-soft: var(--cp-soft-light);
+      --cp-text: var(--cp-text-light);
+      --cp-muted: var(--cp-muted-light);
+      --cp-border: var(--cp-border-light);
+      --cp-accent: var(--cp-accent-light);
+      --cp-accent-fg: var(--cp-accent-fg-light);
+      --cp-link: var(--cp-link-light);
+      --cp-danger: var(--cp-danger-light);
+      --cp-button-border: var(--cp-border);
+      --cp-focus: var(--cp-link);
+      background: var(--cp-bg);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    @supports not (color: light-dark(white, black)) {
+      @media (prefers-color-scheme: dark) {
+        :root:not(:where(:has(> head > meta[name="color-scheme"][content="light"]))) {
+          --cp-bg: var(--cp-bg-dark);
+          --cp-surface: var(--cp-surface-dark);
+          --cp-soft: var(--cp-soft-dark);
+          --cp-text: var(--cp-text-dark);
+          --cp-muted: var(--cp-muted-dark);
+          --cp-border: var(--cp-border-dark);
+          --cp-accent: var(--cp-accent-dark);
+          --cp-accent-fg: var(--cp-accent-fg-dark);
+          --cp-link: var(--cp-link-dark);
+          --cp-danger: var(--cp-danger-dark);
+        }
+      }
+
+      :root:where(:has(> head > meta[name="color-scheme"][content="dark"])) {
+        --cp-bg: var(--cp-bg-dark);
+        --cp-surface: var(--cp-surface-dark);
+        --cp-soft: var(--cp-soft-dark);
+        --cp-text: var(--cp-text-dark);
+        --cp-muted: var(--cp-muted-dark);
+        --cp-border: var(--cp-border-dark);
+        --cp-accent: var(--cp-accent-dark);
+        --cp-accent-fg: var(--cp-accent-fg-dark);
+        --cp-link: var(--cp-link-dark);
+        --cp-danger: var(--cp-danger-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --cp-bg: light-dark(var(--cp-bg-light), var(--cp-bg-dark));
+        --cp-surface: light-dark(var(--cp-surface-light), var(--cp-surface-dark));
+        --cp-soft: light-dark(var(--cp-soft-light), var(--cp-soft-dark));
+        --cp-text: light-dark(var(--cp-text-light), var(--cp-text-dark));
+        --cp-muted: light-dark(var(--cp-muted-light), var(--cp-muted-dark));
+        --cp-border: light-dark(var(--cp-border-light), var(--cp-border-dark));
+        --cp-accent: light-dark(var(--cp-accent-light), var(--cp-accent-dark));
+        --cp-accent-fg: light-dark(var(--cp-accent-fg-light), var(--cp-accent-fg-dark));
+        --cp-link: light-dark(var(--cp-link-light), var(--cp-link-dark));
+        --cp-danger: light-dark(var(--cp-danger-light), var(--cp-danger-dark));
+      }
+    }
+
+    @media (forced-colors: active) {
+      :root {
+        --cp-bg: Canvas;
+        --cp-surface: Canvas;
+        --cp-soft: Canvas;
+        --cp-text: CanvasText;
+        --cp-muted: CanvasText;
+        --cp-border: CanvasText;
+        --cp-accent: ButtonFace;
+        --cp-accent-fg: ButtonText;
+        --cp-link: LinkText;
+        --cp-danger: CanvasText;
+        --cp-button-border: ButtonText;
+        --cp-focus: Highlight;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      max-inline-size: 90rem;
+      margin: 0 auto;
+      padding: clamp(1rem, 4vw, 3rem);
+      color: var(--cp-text);
+      font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+    }
+
+    h1, h2 {
+      margin: 0 0 0.5rem;
+      line-height: 1.2;
+    }
+
+    h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); }
+    h2 { font-size: 1.375rem; }
+    p { margin: 0 0 0.75rem; }
+
+    .page-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    #theme-toggle { flex: none; }
+
+    @media (prefers-color-scheme: light) {
+      :root:not(:where(:has(> head > meta[name="color-scheme"][content="dark"]))) .theme-dark { display: none; }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not(:where(:has(> head > meta[name="color-scheme"][content="light"]))) .theme-light { display: none; }
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-dark,
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-light { display: none; }
+
+    a {
+      color: var(--cp-link);
+      text-underline-offset: 0.15em;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--cp-focus);
+      outline-offset: 2px;
+    }
+
+    .visually-hidden {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .description, .spotlight, .disabledAction { color: var(--cp-muted); }
+
+    code, .field input {
+      font-family: "Cascadia Mono Web", "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace;
+    }
+
+    form {
+      margin-block: 1.25rem 1.75rem;
+      padding: clamp(0.75rem, 2vw, 1.25rem);
+      border: 1px solid var(--cp-border);
+      border-radius: 1rem;
+      background: var(--cp-surface);
+    }
+
+    .network-controls, .form-actions, .column-options, .results-heading {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: flex-start;
+    }
+
+    .field {
+      display: grid;
+      gap: 0.25rem;
+      min-inline-size: 0;
+      flex: 1 1 9rem;
+      max-inline-size: 19rem;
+    }
+
+    .field-mask {
+      flex: 1 1 6rem;
+      max-inline-size: 13rem;
+    }
+
+    .field label, legend { font-weight: 600; }
+
+    .field input, button, .calc input {
+      min-block-size: 3rem;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--cp-border);
+      border-radius: 0.625rem;
+      background: var(--cp-surface);
+      color: var(--cp-text);
+    }
+
+    .field input, .calc input {
+      inline-size: 100%;
+      min-inline-size: 0;
+      font-size: 1rem;
+    }
+
+    :is(.field, .calc) input[aria-invalid="true"] { border: 2px solid var(--cp-danger); }
+
+    .field-feedback, #bookmark-notice {
+      margin: 0;
+      font-size: 0.875rem;
+    }
+
+    [aria-invalid="true"] + .field-feedback { color: var(--cp-danger); }
+
+    #bookmark-notice {
+      margin-block-start: 0.75rem;
+      padding-inline-start: 0.75rem;
+      border-inline-start: 3px solid var(--cp-border);
+    }
+
+    .form-actions { margin-block-start: 1.75rem; }
+
+    button {
+      border-color: var(--cp-button-border);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:enabled:hover, button:enabled:active { text-decoration: underline; }
+
+    .primary {
+      border-color: var(--cp-accent);
+      background: var(--cp-accent);
+      color: var(--cp-accent-fg);
+    }
+
+    @media (forced-colors: active) {
+      .primary { border-color: var(--cp-button-border); }
+    }
+
+    fieldset {
+      min-inline-size: 0;
+      margin: 0.75rem 0 0;
+      padding: 0;
+      border: 0;
+    }
+
+    legend { padding: 0; }
+    .column-options { gap: 0 1rem; }
+
+    .column-options label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-inline-size: 3rem;
+      min-block-size: 3rem;
+      cursor: pointer;
+    }
+
+    .column-options input {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+      margin: 0;
+      accent-color: var(--cp-accent);
+      cursor: pointer;
+    }
+
+    .results-heading {
+      justify-content: space-between;
+      align-items: center;
+      margin-block-end: 0.75rem;
+    }
+
+    .results-heading p { margin: 0; }
+
+    .address-map {
+      margin-block-end: 0.75rem;
+      color: var(--cp-muted);
+      font-size: 0.875rem;
+    }
+
+    .address-map p { margin: 0; }
+
+    .address-map-segments {
+      display: flex;
+      inline-size: 100%;
+      block-size: 44px;
+      /* Keep gaps from crowding out segments when many subnets share the bar. */
+      gap: min(2px, calc(25% / var(--address-map-count)));
+      margin: 0.375rem 0;
+      padding: 0;
+      overflow: clip;
+      border-radius: 0.625rem;
+      list-style: none;
+    }
+
+    .address-map-segments li {
+      flex-basis: 0;
+      min-inline-size: 0;
+      container: address-map-segment / inline-size;
+    }
+
+    .address-map-segment, .address-map-ticks {
+      font: 0.75rem/1.25 "Cascadia Mono Web", "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace;
+    }
+
+    .address-map-segment {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      inline-size: 100%;
+      block-size: 100%;
+      min-block-size: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: var(--cp-soft);
+      color: var(--cp-muted);
+    }
+
+    .address-map-named {
+      background: color-mix(in srgb, var(--cp-accent) 38%, var(--cp-surface));
+      color: var(--cp-text);
+    }
+
+    .address-map-label, .address-map-name { display: none; }
+
+    @container address-map-segment (min-width: 2.25rem) {
+      .address-map-label {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        padding-inline: 0.25rem;
+        white-space: nowrap;
+      }
+    }
+
+    @container address-map-segment (min-width: 4.5rem) {
+      .address-map-name:not(:empty) {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    .address-map-segment.address-map-highlight, .address-map-segment:focus-visible {
+      outline: 2px solid var(--cp-accent);
+      outline-offset: -2px;
+    }
+
+    .table-wrap .calc .address-map-highlight > :is(th, td) {
+      background: color-mix(in srgb, var(--cp-accent) 12%, var(--cp-surface));
+    }
+
+    .address-map-ticks {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      column-gap: 0.5rem;
+    }
+
+    .table-wrap, .reference-scroll {
+      margin-block-end: 1rem;
+      overflow-x: auto;
+    }
+
+    .table-scroll-hint { display: none; }
+
+    .calc {
+      inline-size: 100%;
+      border-collapse: collapse;
+      background: var(--cp-surface);
+      font-size: 0.9375rem;
+    }
+
+    .calc th, .calc td {
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--cp-border);
+      text-align: start;
+    }
+
+    .calc thead th { background: var(--cp-soft); }
+
+    .export-frame {
+      position: fixed;
+      inset: 0 auto auto -100000px;
+      pointer-events: none;
+    }
+
+    .export-image {
+      inline-size: max-content;
+      padding: 1rem;
+    }
+
+    .export-image .export-subnet-name { white-space: pre; }
+
+    .calc tbody th, .calc td {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .calc tbody th { font-weight: 600; }
+
+    .calc input {
+      min-inline-size: 10rem;
+      min-block-size: 2.25rem;
+      font-family: inherit;
+    }
+
+    .calc .subnet-name-feedback {
+      contain: inline-size;
+      margin-block-start: 0.25rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .export-image .subnet-name-feedback { color: var(--cp-danger); }
+
+    @media (pointer: coarse) {
+      .calc input[name="subnetname"] { min-block-size: 3rem; }
+    }
+
+    .calc .maskSpan, .calc .maskSpanJoinable {
+      text-align: end;
+    }
+
+    .divide-action:disabled {
+      border-style: dashed;
+      cursor: not-allowed;
+    }
+
+    .calc .maskSpanJoinable {
+      position: relative;
+      min-inline-size: 4rem;
+      background: var(--cp-soft);
+    }
+
+    .join-action {
+      position: absolute;
+      inset: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      min-block-size: 0;
+      padding: 0.25rem;
+    }
+
+    .join-bar {
+      align-self: stretch;
+      border-inline-start: 3px solid var(--cp-button-border);
+    }
+
+    .join-action:hover .join-bar, .join-action:focus-visible .join-bar {
+      border-color: var(--cp-focus);
+    }
+
+    .join-action:active { background: var(--cp-soft); }
+
+    .copyable, .copy-cell { cursor: pointer; }
+
+    .calc .copy-cell { padding: 0; }
+
+    .copy-value {
+      display: block;
+      inline-size: 100%;
+      min-inline-size: 24px;
+      min-block-size: 24px;
+      border: 0;
+      background: transparent;
+      font: inherit;
+      text-align: start;
+    }
+
+    .results-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    #copy-status {
+      position: fixed;
+      z-index: 1;
+      max-inline-size: calc(100% - 12px);
+      padding: 0.25rem 0.5rem;
+      border: 1px solid var(--cp-border);
+      border-radius: 0.375rem;
+      background: var(--cp-surface);
+      color: var(--cp-text);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #copy-status.is-visible { opacity: 1; }
+
+    .reference-table {
+      inline-size: 100%;
+      min-inline-size: 63rem;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+      color: var(--cp-text);
+      font-size: 0.875rem;
+      --reference-rule: color-mix(in srgb, var(--cp-border) 40%, var(--cp-surface));
+    }
+
+    .reference-name { inline-size: var(--reference-name-width); }
+    .reference-limit { inline-size: 4.5rem; }
+    .reference-recommendation { inline-size: 10.5rem; }
+    .reference-scroll {
+      --reference-name-width: 23.5rem;
+      position: relative;
+      isolation: isolate;
+      scroll-padding-inline-start: var(--reference-name-width);
+    }
+
+    .reference-table tr { --reference-row: var(--cp-surface); }
+    .reference-table thead tr,
+    .reference-table tbody tr:nth-child(odd),
+    .reference-table .reference-group { --reference-row: var(--cp-soft); }
+
+    .reference-table th, .reference-table td {
+      padding: 0.5rem;
+      border-block-end: 1px solid var(--reference-rule);
+      background: var(--reference-row);
+      text-align: start;
+      vertical-align: top;
+    }
+
+    .reference-table thead th,
+    .reference-table .reference-group th { border-block-start: 1px solid var(--reference-rule); }
+
+    .reference-table thead th:first-child,
+    .reference-table th[scope="row"] {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      border-inline-end: 1px solid var(--reference-rule);
+    }
+
+    .reference-group span {
+      position: sticky;
+      inset-inline-start: 0.5rem;
+    }
+
+    .reference-table th[scope="row"] { font-weight: 600; }
+    .reference-table :is(th, td):nth-child(2),
+    .reference-table :is(th, td):nth-child(3) { text-align: center; }
+
+    .reference-table td:nth-child(2),
+    .reference-table td:nth-child(3) {
+      font-family: "Cascadia Mono Web", "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace;
+      white-space: nowrap;
+    }
+
+    .reference-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+    .reference-qualifier {
+      display: block;
+      margin-block-start: 0.125rem;
+      color: var(--cp-muted);
+      font-size: 0.8125rem;
+      font-weight: 400;
+    }
+
+    .reference-copy, .reference-sort {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      max-inline-size: 100%;
+      min-block-size: 1.5rem;
+      text-align: start;
+    }
+
+    .reference-copy {
+      padding: 0.25rem 0.375rem;
+      border-radius: 0.375rem;
+      font: 0.75rem/1.25 "Cascadia Mono Web", "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace;
+      white-space: nowrap;
+    }
+
+    .reference-copy svg { flex: none; inline-size: 0.75rem; block-size: 0.75rem; }
+    tbody[data-copy-field="paas_name"] .reference-copy { white-space: normal; line-height: 1.4; }
+    tbody[data-copy-field="reserved_name"] .reference-copy, tbody[data-drag-name] .reference-copy { cursor: grab; }
+    tbody[data-copy-field="reserved_name"] .reference-copy:active, tbody[data-drag-name] .reference-copy:active { cursor: grabbing; }
+    .dragging-subnet-name input[name="subnetname"] { outline: 2px dashed var(--cp-accent); outline-offset: 1px; }
+    .dragging-subnet-name input[name="subnetname"].drop-target { outline-style: solid; background: color-mix(in srgb, var(--cp-accent) 12%, transparent); }
+    .reference-group-hint { margin-inline-start: 0.5rem; font-weight: normal; font-size: 0.75rem; color: var(--cp-muted); }
+
+    .reference-sort {
+      padding: 0 0.125rem;
+      border: 0;
+      background: transparent;
+      font: inherit;
+    }
+
+    .reference-sort span::before { content: "\2195"; }
+    th[aria-sort="ascending"] .reference-sort span::before { content: "\2191"; }
+    th[aria-sort="descending"] .reference-sort span::before { content: "\2193"; }
+
+    .reference, .spotlight {
+      border-block-start: 1px solid var(--cp-border);
+      margin-block-start: 1.75rem;
+      padding-block-start: 1.25rem;
+    }
+
+    @media (max-width: 70rem) {
+      .reference .table-scroll-hint { display: block; }
+    }
+
+    @media (max-width: 55rem) {
+      .reference-table { min-inline-size: 48rem; }
+      .reference-scroll { --reference-name-width: 14.75rem; }
+      .reference-copy { font-size: 0.8125rem; white-space: normal; }
+      .reference-copy span { overflow-wrap: anywhere; }
+    }
+
+    @media (max-width: 32rem) {
+      .form-actions {
+        flex-basis: 100%;
+        margin-block-start: 0;
+      }
+
+      .table-scroll-hint { display: block; }
+
+      .reference-table { min-inline-size: 46rem; font-size: 0.9375rem; }
+      .reference-scroll { --reference-name-width: 12.5rem; }
+      .reference-copy { font-size: 0.8125rem; }
+      .reference-qualifier { font-size: 0.875rem; }
+      .reference-group-hint { font-size: 0.8125rem; }
+      .reference-recommendation { inline-size: 7.5rem; }
+      .reference-table th, .reference-table td { padding-block: 0.375rem; }
+      .reference-table td:last-child { overflow-wrap: anywhere; }
+    }
+
+    @media (max-width: 480px) {
+      .address-map { display: none; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="page-title-row">
+      <h1 id="page-title">Visual Subnet Calculator (Azure Edition)</h1>
+      <button type="button" id="theme-toggle">
+        <span class="theme-light">Light theme<span class="visually-hidden">; switch to dark theme</span></span>
+        <span class="theme-dark">Dark theme<span class="visually-hidden">; switch to light theme</span></span>
+      </button>
+    </div>
+    <p class="description">Enter an Azure Virtual Network (VNet) address and mask to calculate its subnets.</p>
+  </header>
+
+  <main>
+    <form name="calc" action="azure-subnets.html" method="get" aria-labelledby="page-title" novalidate>
+      <div class="network-controls">
+        <div class="field">
+          <label for="network">Network address</label>
+          <input type="text" id="network" name="network" maxlength="15" value="192.168.1.0"
+            spellcheck="false" autocomplete="off" required aria-invalid="false" data-feedback="network-feedback">
+          <p class="field-feedback" id="network-feedback" hidden></p>
+        </div>
+        <div class="field field-mask">
+          <label for="netbits">Mask bits (0–29)</label>
+          <input type="number" id="netbits" name="netbits" min="0" max="29" value="24"
+            required aria-invalid="false" data-feedback="mask-feedback">
+          <p class="field-feedback" id="mask-feedback" hidden></p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="update-network" class="primary">Update</button>
+          <button type="button" id="reset-subnets">Reset</button>
+        </div>
+      </div>
+      <p id="bookmark-notice" hidden></p>
+      <div id="form-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+
+      <fieldset id="column-options">
+        <legend>Show columns</legend>
+        <div class="column-options">
+          <label for="cb_subnetname"><input type="checkbox" id="cb_subnetname" name="subnetname-column" checked>Subnet name</label>
+          <label for="cb_subnet"><input type="checkbox" id="cb_subnet" name="subnet-column" checked>Subnet address</label>
+          <label for="cb_netmask"><input type="checkbox" id="cb_netmask" name="netmask-column">Netmask</label>
+          <label for="cb_range"><input type="checkbox" id="cb_range" name="range-column">Range of addresses</label>
+          <label for="cb_gateway"><input type="checkbox" id="cb_gateway" name="gateway-column" checked>Gateway</label>
+          <label for="cb_useable"><input type="checkbox" id="cb_useable" name="useable-column" checked>Azure Subnet Useable IPs</label>
+          <label for="cb_hosts"><input type="checkbox" id="cb_hosts" name="hosts-column" checked>Azure Usable Hosts</label>
+          <label for="cb_divide"><input type="checkbox" id="cb_divide" name="divide-column" checked>Divide</label>
+          <label for="cb_join"><input type="checkbox" id="cb_join" name="join-column" checked>Join</label>
+        </div>
+      </fieldset>
+    </form>
+
+    <div class="results-heading">
+      <div>
+        <h2>Subnet results</h2>
+        <p class="description">Select Divide to split a subnet. Select a bar in the Join column to merge subnets to that prefix.</p>
+      </div>
+      <div class="results-actions">
+        <button type="button" id="download-png">Download as PNG</button>
+        <button type="button" id="copy-image">Copy as image</button>
+        <button type="button" id="copy-share-link">Copy share link</button>
+      </div>
+    </div>
+    <span id="copy-value-hint" class="visually-hidden">Copy this value</span>
+    <div id="copy-status" role="status" aria-live="polite" aria-atomic="true"><span id="copy-status-message"></span><span id="copy-status-detail" class="visually-hidden"></span></div>
+
+    <section class="address-map" aria-label="Address map">
+      <p id="address-map-summary"></p>
+      <ol id="address-map-segments" class="address-map-segments" role="list"></ol>
+      <p class="address-map-ticks">
+        <span id="address-map-start"></span>
+        <span id="address-map-end"></span>
+      </p>
+    </section>
+
+    <p class="description table-scroll-hint">Scroll sideways to see more columns if the table doesn't fit.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="subnet-caption">
+      <table class="calc">
+        <caption id="subnet-caption" class="visually-hidden">Subnet list</caption>
+        <thead>
+          <tr>
+            <th id="subnetnameHeader" scope="col">Subnet name</th>
+            <th id="subnetHeader" scope="col">Subnet address</th>
+            <th id="netmaskHeader" scope="col">Netmask</th>
+            <th id="rangeHeader" scope="col">Range of addresses</th>
+            <th id="gatewayHeader" scope="col">Gateway</th>
+            <th id="useableHeader" scope="col">Azure Subnet Useable IPs</th>
+            <th id="hostsHeader" scope="col">Azure Usable Hosts</th>
+            <th id="divideHeader" scope="col">Divide</th>
+            <th id="joinHeader" scope="col">Join</th>
+          </tr>
+        </thead>
+        <tbody id="calcbody"></tbody>
+      </table>
+    </div>
+
+    <p>Azure reserves the first four and the last IPv4 address in each subnet.
+      For a subnet starting at <code>.0</code>, <code>.0</code> is the network address,
+      <code>.1</code> is the default gateway, and <code>.2</code> and <code>.3</code> are reserved for Azure DNS mapping.
+      The last address is the broadcast address.
+      See <a href="https://learn.microsoft.com/azure/virtual-network/virtual-networks-faq#are-there-any-restrictions-on-using-ip-addresses-within-these-subnets">Azure subnet IP address restrictions on Microsoft Learn</a>.
+    </p>
+
+    <section class="reference">
+      <h2>Azure subnet sizing reference</h2>
+      <p class="description">Last verified against Microsoft Learn: 2026-12</p>
+      <p class="description" id="reference-legend">&mdash; = not specified in Microsoft Learn</p>
+      <p class="description table-scroll-hint">Scroll sideways to see more columns. The Name column stays in view.</p>
+      <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+        <symbol id="reference-copy-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor">
+          <path d="M5.5 10.5h-4v-9h9v4" />
+          <rect x="5.5" y="5.5" width="9" height="9" rx="1" />
+        </symbol>
+      </svg>
+      <div class="reference-scroll" tabindex="0" role="region" aria-label="Azure subnet sizing reference">
+        <table id="subnet-reference" class="reference-table" aria-describedby="reference-legend">
+          <colgroup>
+            <col class="reference-name">
+            <col class="reference-limit" span="2">
+            <col class="reference-recommendation">
+            <col>
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col"><button type="button" class="reference-sort" aria-description="Sortable">Name<span aria-hidden="true"></span></button></th>
+              <th scope="col" id="reference-min"><button type="button" class="reference-sort" aria-description="Sortable">Min<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button type="button" class="reference-sort" aria-description="Sortable">Max<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button type="button" class="reference-sort" aria-description="Sortable">Recommended<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button type="button" class="reference-sort" aria-description="Sortable">Notes<span aria-hidden="true"></span></button></th>
+            </tr>
+          </thead>
+          <tbody data-copy-field="reserved_name">
+            <tr class="reference-group"><th scope="rowgroup" colspan="5"><span>Reserved subnets</span><span class="reference-group-hint">Drag a name onto a Subnet name field</span></th></tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy GatewaySubnet" title="Copy name"><span>GatewaySubnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/27 or larger</td>
+              <td><a href="https://learn.microsoft.com/azure/vpn-gateway/vpn-gateway-about-vpn-gateway-settings#gwsub">Azure VPN Gateway</a> / <a href="https://learn.microsoft.com/azure/expressroute/expressroute-about-virtual-network-gateways#gateway-subnet">ExpressRoute Gateway</a>. /29 minimum for Basic VPN SKU only; /26 or larger required for 16 ExpressRoute circuits. For <a href="https://learn.microsoft.com/azure/expressroute/expressroute-howto-coexist-resource-manager#limits-and-limitations">ExpressRoute and VPN coexistence</a>, /27 is the minimum; /26 leaves extra room.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy RouteServerSubnet" title="Copy name"><span>RouteServerSubnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/26</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26</td>
+              <td><a href="https://learn.microsoft.com/azure/networking/design-guide/vnets-subnets">Azure Route Server</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy AzureBastionSubnet" title="Copy name"><span>AzureBastionSubnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/26</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26 or larger</td>
+              <td><a href="https://learn.microsoft.com/azure/bastion/configuration-settings">Azure Bastion</a>. Size for host scaling.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy AzureFirewallSubnet" title="Copy name"><span>AzureFirewallSubnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/26</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26</td>
+              <td><a href="https://learn.microsoft.com/azure/firewall/firewall-faq">Azure Firewall</a>. The recommended size is sufficient for all scaling scenarios.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy AzureFirewallManagementSubnet" title="Copy name"><span>AzureFirewallManagementSubnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/26</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26</td>
+              <td><a href="https://learn.microsoft.com/azure/firewall/management-nic">Azure Firewall Management NIC</a> (required for Basic SKU and for forced tunneling on other SKUs)</td>
+            </tr>
+          </tbody>
+          <tbody data-copy-field="delegation_name">
+            <tr class="reference-group"><th scope="rowgroup" colspan="5"><span>Delegated subnets</span></th></tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.DBforPostgreSQL/flexibleServers" title="Copy name"><span>Microsoft.DBforPostgreSQL/<wbr>flexibleServers</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/28</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>Size for server count and HA</td>
+              <td><a href="https://learn.microsoft.com/azure/postgresql/network/concepts-networking-private">Azure Database for PostgreSQL - Flexible Server</a>. A /28 has 11 usable IP addresses. Each high availability (HA) server uses 4.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.Web/serverFarms" title="Copy name"><span>Microsoft.Web/<wbr>serverFarms</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/28</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26</td>
+              <td><a href="https://learn.microsoft.com/azure/app-service/overview-vnet-integration#subnet-requirements">Azure App Service</a>. Creating a subnet during portal integration requires at least /27. Multi plan subnet join (MPSJ) requires at least /26.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.Network/dnsResolvers (inbound endpoint)" title="Copy name"><span>Microsoft.Network/<wbr>dnsResolvers</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button> <span class="reference-qualifier" aria-hidden="true">(inbound endpoint)</span></th>
+              <td>/28</td>
+              <td>/24</td>
+              <td>/28</td>
+              <td><a href="https://learn.microsoft.com/azure/dns/dns-private-resolver-overview#restrictions">Azure DNS Private Resolver (inbound)</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.Network/dnsResolvers (outbound endpoint)" title="Copy name"><span>Microsoft.Network/<wbr>dnsResolvers</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button> <span class="reference-qualifier" aria-hidden="true">(outbound endpoint)</span></th>
+              <td>/28</td>
+              <td>/24</td>
+              <td>/28</td>
+              <td><a href="https://learn.microsoft.com/azure/dns/dns-private-resolver-overview#restrictions">Azure DNS Private Resolver (outbound)</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.AVS/privateClouds" title="Copy name"><span>Microsoft.AVS/<wbr>privateClouds</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/22</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/22</td>
+              <td><a href="https://learn.microsoft.com/azure/azure-vmware/tutorial-network-checklist">Azure VMware Solution</a>. The /22 is an address block for the private cloud. <a href="https://learn.microsoft.com/azure/azure-vmware/native-network-design-consideration">Gen 2</a> creates multiple delegated subnets and requires two additional /24 subnets for HCX.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.ContainerInstance/containerGroups" title="Copy name"><span>Microsoft.ContainerInstance/<wbr>containerGroups</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/24</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/24</td>
+              <td><a href="https://learn.microsoft.com/azure/container-instances/container-instances-virtual-network-concepts">Azure Container Instances</a>. Smaller subnets can cause &quot;subnet full&quot; deployment errors.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.Sql/managedInstances" title="Copy name"><span>Microsoft.Sql/<wbr>managedInstances</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>Calculate from instance count and configuration</td>
+              <td><a href="https://learn.microsoft.com/azure/azure-sql/managed-instance/vnet-subnet-determine-size">Azure SQL Managed Instance</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.App/environments" title="Copy name"><span>Microsoft.App/<wbr>environments</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><a href="https://learn.microsoft.com/azure/container-apps/custom-virtual-networks">Azure Container Apps (workload profiles environment)</a>. Azure SRE Agent in Azure VNet mode uses the same delegation but requires its own subnet and can't share it with a Container Apps environment.</td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft.ApiManagement/service" title="Copy name"><span>Microsoft.ApiManagement/<wbr>service</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/24</td>
+              <td><a href="https://learn.microsoft.com/azure/api-management/inject-vnet-v2">Azure API Management (Premium v2 injection)</a></td>
+            </tr>
+          </tbody>
+          <tbody data-copy-field="paas_name" data-drag-name>
+            <tr class="reference-group"><th scope="rowgroup" colspan="5"><span>PaaS services</span><span class="reference-group-hint">Drag a name onto a Subnet name field</span></th></tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure Virtual WAN Hub" title="Copy name"><span>Azure Virtual WAN Hub</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/24</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/23 or larger</td>
+              <td><strong>Dedicated subnet: Not applicable.</strong> /22 minimum with Azure Firewall in the hub. The hub address space is fixed after creation. <a href="https://learn.microsoft.com/azure/virtual-wan/hub-settings#virtual-hub-address-space">Virtual WAN hub address space</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure Application Gateway v1" title="Copy name"><span>Azure Application Gateway v1</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26</td>
+              <td><strong>Dedicated.</strong> Up to 32 instances. <a href="https://learn.microsoft.com/azure/application-gateway/configuration-infrastructure">Application Gateway infrastructure</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure Application Gateway v2" title="Copy name"><span>Azure Application Gateway v2</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/24 strongly recommended</td>
+              <td><strong>Dedicated.</strong> Up to 125 instances. <a href="https://learn.microsoft.com/azure/application-gateway/configuration-infrastructure">Application Gateway infrastructure</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Microsoft Entra Domain Services" title="Copy name"><span>Microsoft Entra Domain Services</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>3&ndash;5 IPs</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/24 (default)</td>
+              <td><strong>Dedicated.</strong> CIDR not specified. <a href="https://learn.microsoft.com/entra/identity/domain-services/network-considerations">Network considerations</a> / <a href="https://learn.microsoft.com/entra/identity/domain-services/tutorial-create-instance">Default sizing</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure SQL Managed Instance (SQL MI)" title="Copy name"><span>Azure SQL Managed Instance (SQL MI)</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>Use the sizing formula; leave room for growth</td>
+              <td><strong>Dedicated.</strong> Delegation: <code>Microsoft.Sql/<wbr>managedInstances</code>. The subnet can host multiple instances. You can't resize it while it contains resources. <a href="https://learn.microsoft.com/azure/azure-sql/managed-instance/vnet-subnet-determine-size">SQL MI subnet sizing</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure App Service (Web Apps, Functions, API Apps)" title="Copy name"><span>Azure App Service (Web Apps, Functions, API Apps)</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/28</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26</td>
+              <td><strong>Dedicated.</strong> Creating a subnet during portal integration requires at least /27. Multiple plans can share a /26 or larger subnet through MPSJ. <a href="https://learn.microsoft.com/azure/app-service/overview-vnet-integration#subnet-requirements">App Service subnet requirements</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure API Management classic (Developer/Premium injection)" title="Copy name"><span>Azure API Management classic (Developer/Premium injection)</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/29</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/26 or /25 for high-scale deployments</td>
+              <td><strong>Shared subnet allowed.</strong> Don't delegate it. <a href="https://learn.microsoft.com/azure/api-management/virtual-network-injection-resources">Classic API Management injection</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure API Management v2 (Premium v2 injection)" title="Copy name"><span>Azure API Management v2 (Premium v2 injection)</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/24</td>
+              <td><strong>Dedicated.</strong> Delegation: <code>Microsoft.ApiManagement/<wbr>service</code>. <a href="https://learn.microsoft.com/azure/api-management/inject-vnet-v2">Premium v2 injection</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure Container Instances (ACI)" title="Copy name"><span>Azure Container Instances (ACI)</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/24</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/24</td>
+              <td><strong>Dedicated.</strong> Delegation: <code>Microsoft.ContainerInstance/<wbr>containerGroups</code>. <a href="https://learn.microsoft.com/azure/container-instances/container-instances-virtual-network-concepts">Container Instances networking</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure SRE Agent (Azure VNet egress mode)" title="Copy name"><span>Azure SRE Agent (Azure VNet egress mode)</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td>/27 or larger</td>
+              <td><strong>Dedicated.</strong> Delegation: <code>Microsoft.App/<wbr>environments</code>. No sharing with other services. Same region as the SRE Agent. Egress only (no inbound or private endpoint support). <a href="https://learn.microsoft.com/azure/sre-agent/network-integration#configure-azure-vnet-mode">SRE Agent network integration</a> / <a href="https://learn.microsoft.com/azure/sre-agent/configure-network-controls">Configuration steps</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure Red Hat OpenShift Master Subnet" title="Copy name"><span>Azure Red Hat OpenShift Master Subnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><strong>Dedicated.</strong> <a href="https://learn.microsoft.com/azure/openshift/concepts-networking">OpenShift networking</a> / <a href="https://learn.microsoft.com/azure/openshift/create-cluster#create-a-virtual-network-containing-two-empty-subnets">Deployment example: /23</a></td>
+            </tr>
+            <tr>
+              <th scope="row"><button type="button" class="reference-copy" aria-label="Copy Azure Red Hat OpenShift Worker Subnet" title="Copy name"><span>Azure Red Hat OpenShift Worker Subnet</span><svg aria-hidden="true"><use href="#reference-copy-icon" /></svg></button></th>
+              <td>/27</td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><span aria-hidden="true">&mdash;</span><span class="visually-hidden">Not specified</span></td>
+              <td><strong>Dedicated.</strong> <a href="https://learn.microsoft.com/azure/openshift/concepts-networking">OpenShift networking</a> / <a href="https://learn.microsoft.com/azure/openshift/create-cluster#create-a-virtual-network-containing-two-empty-subnets">Deployment example: /23</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <script>
+        (() => {
+          const table = document.getElementById('subnet-reference');
+          const groups = Array.from(table.tBodies, group => Array.from(group.rows).slice(1));
+          const headers = Array.from(table.tHead.rows[0].cells);
+          const collator = new Intl.Collator('en', { numeric: true });
+          headers.forEach((header, column) => {
+            const button = header.firstElementChild;
+            button.addEventListener('click', () => {
+              const next = { ascending: 'descending', descending: 'none' };
+              const order = next[header.getAttribute('aria-sort')] ?? 'ascending';
+              headers.forEach(cell => cell.removeAttribute('aria-sort'));
+              if (order !== 'none') header.setAttribute('aria-sort', order);
+              const direction = order === 'ascending' ? 1 : -1;
+              groups.forEach((original, index) => {
+                const rows = order === 'none' ? original : original.toSorted((a, b) => {
+                  const text = row => row.cells[column].textContent.trim();
+                  return direction * collator.compare(text(a), text(b));
+                });
+                table.tBodies[index].append(...rows);
+              });
+              announce(order === 'none' ? 'Sort cleared' : `Sorted by ${button.textContent.trim()}, ${order}`);
+            });
+          });
+        })();
+      </script>
+    </section>
+  </main>
+  <footer class="spotlight">
+    <p><strong>Special Thanks to <a href="https://www.davidc.net/sites/default/subnets/subnets.html">davidc.net</a> + GitHub Copilot Enterprise</strong></p>
+    <p>The source code for Azure Edition page has been forked and ported from <a href="https://www.davidc.net/sites/default/subnets/subnets.html">davidc.net</a> and <a href="https://github.blog/news-insights/product-news/github-copilot-enterprise-is-now-generally-available/">GitHub Copilot Enterprise</a> for suggestions on modifications to HTML / CSS / Javascript.</p>
+    <p>Maintainer: <a href="https://www.linkedin.com/in/pichuang-tw/">Phil Huang (phil.huang@microsoft.com)</a>, Senior Cloud Solution Architect, Microsoft Taiwan</p>
+    <p><a href="privacy.html" lang="zh-TW">隱私說明</a> · <a href="en/privacy.html">Privacy notice</a></p>
+  </footer>
+</body>
+
+</html>

@@ -1,0 +1,2397 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+  
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="I use an Azure DNS test zone to show how to sign a zone, submit the DS record, and check that DNSSEC validation works.">
+      
+      
+        <meta name="author" content="pichuang@cloudnative.tw (Phil Huang)">
+      
+      
+        <link rel="canonical" href="https://blog.pichuang.com.tw/en/azure-dns-dnssec.html">
+      
+      
+        <link rel="prev" href="windows-dns-delegation-ip-as-ns.html">
+      
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="../feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="../feed_rss_updated.xml">
+      
+      <link rel="icon" href="../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+  <meta name="color-scheme" content="light dark">
+    
+    
+    
+    
+    
+    
+      
+    
+    
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+    <meta property="og:title" content="DNSSEC on Azure DNS: How Do You Sign and Validate?">
+    <meta property="og:description" content="I use an Azure DNS test zone to show how to sign a zone, submit the DS record, and check that DNSSEC validation works.">
+    <meta property="og:url" content="https://blog.pichuang.com.tw/en/azure-dns-dnssec.html">
+    <meta property="og:image" content="https://blog.pichuang.com.tw/images/azure-dns-dnssec/og-azure-dns-dnssec-en.png">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="DNSSEC on Azure DNS: How Do You Sign and Validate?">
+    <meta name="twitter:description" content="I use an Azure DNS test zone to show how to sign a zone, submit the DS record, and check that DNSSEC validation works.">
+    <meta name="twitter:image" content="https://blog.pichuang.com.tw/images/azure-dns-dnssec/og-azure-dns-dnssec-en.png">
+      
+      
+      <link rel="alternate" hreflang="en" href="https://blog.pichuang.com.tw/en/azure-dns-dnssec.html">
+      <link rel="alternate" hreflang="zh-Hant" href="https://blog.pichuang.com.tw/20261212-azure-dns-dnssec.html">
+      
+      
+      
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "author": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "dateModified": "2026-12-12T00:00:00+08:00", "datePublished": "2026-12-12T00:00:00+08:00", "description": "I use an Azure DNS test zone to show how to sign a zone, submit the DS record, and check that DNSSEC validation works.", "headline": "DNSSEC on Azure DNS: How Do You Sign and Validate?", "image": "https://blog.pichuang.com.tw/images/azure-dns-dnssec/og-azure-dns-dnssec-en.png", "inLanguage": "en", "mainEntityOfPage": "https://blog.pichuang.com.tw/en/azure-dns-dnssec.html", "publisher": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "url": "https://blog.pichuang.com.tw/en/azure-dns-dnssec.html"}</script>
+  
+
+    
+      
+        <title>DNSSEC on Azure DNS: How Do You Sign and Validate? - 魂系架構 Phil's Workspace</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/extra.css?v=20261212c">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+  
+    <script id="analytics-consent">
+        (() => {
+    const storageKey = "slides-analytics-consent";
+    const restrictedRegions = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "IS", "LI", "NO", "GB", "CH",
+    ];
+    const deniedAds = {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ...deniedAds,
+      region: restrictedRegions,
+    });
+    gtag("consent", "default", {
+      analytics_storage: "granted",
+      ...deniedAds,
+    });
+
+    // content_group goes in each page's gtag config call (GA4 ignores it in set()):
+    // the blog in overrides/partials/integrations/analytics/google.html,
+    // the subnet calculator in azure-subnets.html, slides in /slides/.
+
+    function readPreference() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved === "granted" || saved === "denied" ? saved : null;
+      } catch (error) {
+        console.warn("Could not read the analytics preference.", error);
+        return null;
+      }
+    }
+
+    function updateConsent(choice) {
+      gtag("consent", "update", { analytics_storage: choice, ...deniedAds });
+    }
+
+    window.blogAnalyticsConsent = {
+      preference: readPreference(),
+      setPreference(choice) {
+        this.preference = choice;
+        updateConsent(choice);
+        try {
+          localStorage.setItem(storageKey, choice);
+          return true;
+        } catch (error) {
+          console.warn("Could not save the analytics preference.", error);
+          return false;
+        }
+      },
+    };
+    if (window.blogAnalyticsConsent.preference !== null)
+      updateConsent(window.blogAnalyticsConsent.preference);
+  })();
+    </script>
+  
+  
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8MQRY98QB2",{content_group:"blog"}),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8MQRY98QB2",{page_path:t.pathname,content_group:"blog"})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+
+    
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#dnssec-on-azure-dns-how-do-you-sign-and-validate" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="魂系架構 Phil's Workspace" class="md-header__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="../assets/images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            魂系架構 Phil's Workspace
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              DNSSEC on Azure DNS: How Do You Sign and Validate?
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為淺色" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切換為淺色" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為深色" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換為深色" for="__palette_2" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="跟隨系統設定" type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="跟隨系統設定" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../wiki/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Wiki
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../azure-subnets.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Azure Visual Subnet Calculator
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../about.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  English
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden="">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="魂系架構 Phil's Workspace" class="md-nav__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="../assets/images/logo.svg" alt="logo">
+
+    </a>
+    魂系架構 Phil's Workspace
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../wiki/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wiki
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../azure-subnets.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Azure Visual Subnet Calculator
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../about.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked="">
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    English
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="about.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About the site
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_3">
+        
+          
+          <label class="md-nav__link" for="__nav_5_3" id="__nav_5_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2026.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2025.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2025
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_4">
+        
+          
+          <label class="md-nav__link" for="__nav_5_4" id="__nav_5_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="azure.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    azure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="container.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    container
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="copilot.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    copilot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="linux.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="networking.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sre.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sre
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5_5" id="__nav_5_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authors
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Authors
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="author/url.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phil Huang
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="index.html" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+                  <span class="md-ellipsis">Back to index</span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="https://avatars.githubusercontent.com/u/5253671" alt="Phil Huang">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://blog.pichuang.com.tw">Phil Huang</a>
+                        
+                      </strong>
+                      <br>
+                      Microsoft Senior Cloud Solution Architect | CNCF Ambassador
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">Metadata</span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"></path></svg>
+                        <time datetime="2026-12-12 00:00:00+08:00" class="md-ellipsis">2026-12-12</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"></path></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="networking.html">networking</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+        
+        
+  
+
+
+  <nav class="md-tags">
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:dnssec" class="md-tag">dnssec</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:dns" class="md-tag">dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:azure-dns" class="md-tag">azure dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:azure" class="md-tag">azure</a>
+      
+    
+  </nav>
+
+        
+  
+  
+
+        <div class="book-chapter">2026</div>
+        
+        <h1 id="dnssec-on-azure-dns-how-do-you-sign-and-validate">DNSSEC on Azure DNS: How Do You Sign and Validate?</h1>
+<p>DNS admins at several government agencies have been asking me the same thing lately: if your domain is on Azure DNS, how do you turn on DNSSEC, who gets the DS record, and how do you know it worked?</p>
+<p>Taiwan's Government Service Network (GSN) has a <a href="https://gsn.nat.gov.tw/GSNArticle/Contents?articleId=134">DNSSEC information page</a>, and <a href="https://gsn.nat.gov.tw/GSNNews/NewsContents/198a27ad0ee000009047">GSN DNS has been validating DNSSEC since 2025-08-18</a>. If a domain is signed incorrectly, lookups fail for GSN users. The order matters when you enable DNSSEC, because getting it wrong can make the domain unreachable. I ran through the whole process with my own test zone on Azure DNS and noted what to look for at each step.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/chain-of-trust-en.png" data-desc-position="bottom"><img alt="DNSSEC chain of trust" src="/images/azure-dns-dnssec/chain-of-trust-en.png"></a></p>
+<p>Figure 1: The DNSSEC chain of trust. From the root zone down to your own domain, each zone uses a DS record to vouch for the next zone's key.</p>
+<!--more-->
+
+<p>Chinese version: <a href="/20261212-azure-dns-dnssec.html">DNSSEC: Azure DNS 該怎麼簽、怎麼驗?</a></p>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li>One command enables DNSSEC on Azure Public DNS, and signing takes about 35 seconds. Azure manages the keys and rotates the ZSK automatically. It always uses ECDSAP256SHA256 (13).</li>
+<li>Once the zone is signed, send the KSK's DS record to the parent. Contact GSN for <code>.gov.tw</code> (Taiwan's government domain), use your registrar for a regular <code>.tw</code> domain, or add the DS yourself if the parent is also on Azure DNS.</li>
+<li>Sign and check the zone before submitting the DS. To turn signing off, remove the DS, wait for its TTL to expire, and then disable signing. The Azure CLI lets you do these steps out of order.</li>
+<li><code>168.95.1.1</code> (Chunghwa Telecom HiNet's public resolver) and Azure's default <code>168.63.129.16</code> do not validate DNSSEC. You can use them to check whether RRSIG is present. To see the <code>ad</code> flag, use a validating resolver.</li>
+<li>GSN's instructions say they currently accept only DS records generated from RSA/SHA-256 signatures. Azure uses algorithm 13, so check with GSN before submitting.</li>
+</ul>
+<h2 id="what-dnssec-protects-against">What DNSSEC protects against</h2>
+<p>Traditional DNS responses are unsigned. If an answer looks right, the resolver accepts it and caches it for anyone who asks later. An attacker can send a fake answer before the real one arrives or change the response in transit. The user ends up at a fake site, with a URL that looks normal in the address bar.</p>
+<p>With DNSSEC, the authoritative server signs each record set with a private key. The resolver checks the signature with the public key. If validation fails, it drops the answer and returns <code>SERVFAIL</code>. In plain terms, DNSSEC lets a resolver check whether someone changed the answer.</p>
+<p>A few incidents that often come up:</p>
+<table>
+<thead>
+<tr>
+<th>Year</th>
+<th>Incident</th>
+<th>Would DNSSEC stop it?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2008</td>
+<td><a href="https://www.kb.cert.org/vuls/id/800113">Kaminsky DNS cache poisoning</a> could poison answers for an entire domain</td>
+<td>Yes. Randomizing source ports only makes the attack harder</td>
+</tr>
+<tr>
+<td>2018</td>
+<td>A <a href="https://www.internetsociety.org/blog/2018/04/amazons-route-53-bgp-hijack/">BGP hijack of Route 53 IP prefixes</a> let rogue DNS servers send cryptocurrency wallet users to a fake site</td>
+<td>If the domain is signed and the resolver validates it, the resolver drops the fake answer and users see a lookup failure</td>
+</tr>
+<tr>
+<td>2019</td>
+<td><a href="https://www.cisa.gov/emergency-directive-19-01">US CISA Emergency Directive ED 19-01</a> covered attackers who stole DNS admin credentials and changed records directly</td>
+<td>No. An attacker with admin access can change the DS as well. Use MFA and auditing</td>
+</tr>
+<tr>
+<td>2020</td>
+<td><a href="https://blog.cloudflare.com/sad-dns-explained/">SAD DNS (CVE-2020-25705)</a> used a side channel to make cache poisoning possible again</td>
+<td>Yes. The researchers noted that this technique does not work against signed domains</td>
+</tr>
+</tbody>
+</table>
+<p>DNSSEC deals with forged answers. Account theft, DDoS, and privacy are outside its scope.</p>
+<h2 id="terms-used-in-this-post">Terms used in this post</h2>
+<p>These terms come up throughout the walkthrough:</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authoritative server</td>
+<td>The server that hosts your domain's records. Azure DNS is one example</td>
+</tr>
+<tr>
+<td>Resolver</td>
+<td>The server that looks up answers for users, such as <code>168.95.1.1</code>, <code>8.8.8.8</code>, or your company's DNS server. Only a validating resolver can reject a forged answer</td>
+</tr>
+<tr>
+<td>Delegation</td>
+<td>The parent (for example, <code>com.tw</code>) publishes a record that tells resolvers which servers handle your domain. The parent also publishes your DS</td>
+</tr>
+<tr>
+<td>RRSIG</td>
+<td>The signature attached to a record set. It lets the resolver verify that the records are unchanged</td>
+</tr>
+<tr>
+<td>DNSKEY</td>
+<td>Your domain's public key, used to verify an RRSIG. A key with flags <code>256</code> is the ZSK (Zone Signing Key), which signs regular records. A key with flags <code>257</code> is the KSK (Key Signing Key), which signs only the DNSKEY record set</td>
+</tr>
+<tr>
+<td>DS (Delegation Signer)</td>
+<td>A record in the parent zone that contains your KSK's fingerprint. It tells resolvers which key the parent vouches for. This is the record you need to hand over</td>
+</tr>
+<tr>
+<td>Key Tag</td>
+<td>A short ID used to match a key. It is not a password</td>
+</tr>
+<tr>
+<td>Digest</td>
+<td>A fingerprint computed with SHA-256. It is always 64 hexadecimal characters long, and one typo is enough to break the match</td>
+</tr>
+<tr>
+<td><code>ad</code> flag (Authenticated Data)</td>
+<td>A flag the resolver adds to its answer only when validation succeeds</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>How long a resolver can cache a record, in seconds. With a TTL of 3600, users can still get the old data for up to an hour</td>
+</tr>
+<tr>
+<td>Trust anchor</td>
+<td>The root zone key a resolver already has and trusts without checking it. Validation of the whole chain starts there</td>
+</tr>
+</tbody>
+</table>
+<p>A resolver can get three results:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When it applies</th>
+<th>What the resolver does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>secure</td>
+<td>Every link in the chain checks out</td>
+<td>Returns the answer with <code>ad</code></td>
+</tr>
+<tr>
+<td>insecure</td>
+<td>The parent has no DS for the domain</td>
+<td>Returns the answer as usual, without validation</td>
+</tr>
+<tr>
+<td>bogus</td>
+<td>The parent has a DS, and the signature is missing or fails validation</td>
+<td>Returns <code>SERVFAIL</code>, so users cannot reach the domain</td>
+</tr>
+</tbody>
+</table>
+<p>Signing a zone has no effect on users while the parent has no DS. Once the parent publishes the DS, any problem with the signature causes lookups to fail.</p>
+<p>The <code>status</code> on the first line of the <code>dig</code> response also comes up throughout the post. <code>NOERROR</code> means the query received a normal response, <code>NXDOMAIN</code> means the name does not exist, and <code>SERVFAIL</code> means the resolver could not complete the lookup. A DNSSEC validation failure also returns <code>SERVFAIL</code>.</p>
+<h2 id="test-setup">Test setup</h2>
+<ul>
+<li>Example domain: I use <code>pichuang.com.tw</code> throughout. It was already signed, so I ran the steps on a different test zone hosted on Azure Public DNS. I replaced the zone name in the command output and portal screenshots with <code>pichuang.com.tw</code>. The keys and DS values are from that test.</li>
+<li>I used the Traditional Chinese interface in the Azure portal. When I mention a label from the screenshots, I use its English name from the English portal.</li>
+<li>I used Azure CLI 2.x and <code>jq</code> to pull the fields I needed out of the JSON output.</li>
+<li>I ran the test on 2026-12-11.</li>
+</ul>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/azure-ds-flow-en.png" data-desc-position="bottom"><img alt="How to enable DNSSEC on Azure DNS" src="/images/azure-dns-dnssec/azure-ds-flow-en.png"></a></p>
+<p>Figure 2: From checking prerequisites and signing the zone to getting the DS record published in the parent. The bottom half shows what to do when the child and parent zones are both on Azure DNS.</p>
+<h3 id="0-check-the-prerequisites">0. Check the prerequisites</h3>
+<p>The built-in DNS Zone Contributor role is enough. You can scope it to the individual DNS zone. The role covers both <code>Microsoft.Network/dnszones/dnssecConfigs/default/write</code> and <code>.../delete</code>, which you need to enable and disable DNSSEC. Whoever adds the DS to the parent needs the same role on the parent zone.</p>
+<div class="highlight"><span class="filename">Assign DNS Zone Contributor on a single zone</span><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>create<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--assignee<span class="w"> </span><span class="s2">"&lt;user email address&gt;"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>--role<span class="w"> </span><span class="s2">"DNS Zone Contributor"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>--scope<span class="w"> </span><span class="s2">"/subscriptions/&lt;subscription id&gt;/resourceGroups/&lt;resource group name&gt;/providers/Microsoft.Network/DnsZones/&lt;zone name&gt;/"</span>
+</code></pre></div>
+<p>The zone must be Public. Private DNS zones do not support DNSSEC.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>zone<span class="w"> </span>show<span class="w"> </span>-g<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>-n<span class="w"> </span>pichuang.com.tw<span class="w"> </span>--query<span class="w"> </span><span class="s2">"{type:zoneType, ns:nameServers}"</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"ns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="s2">"ns1-02.azure-dns.com."</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="s2">"ns2-02.azure-dns.net."</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="s2">"ns3-02.azure-dns.org."</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="s2">"ns4-02.azure-dns.info."</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Public"</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">}</span>
+</code></pre></div>
+<p>Continue only if <code>type</code> is <code>Public</code>.</p>
+<p>Check the delegation in the parent zone too. A public lookup should return the same four name servers as above, and there should be no DS yet:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>pichuang.com.tw<span class="w"> </span>NS<span class="w"> </span>+short
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>pichuang.com.tw<span class="w"> </span>DS<span class="w"> </span>+short
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ns2-02.azure-dns.net.
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>ns3-02.azure-dns.org.
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>ns4-02.azure-dns.info.
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>ns1-02.azure-dns.com.
+</code></pre></div>
+<p>If the name servers match and the DS query returns nothing, you're ready to sign. <code>+short</code> tells <code>dig</code> to print only the answer. Domains bought through App Service Domain don't support DNSSEC because you can't submit their DS record to the parent.</p>
+<h3 id="1-enable-dnssec-signing">1. Enable DNSSEC signing</h3>
+<p>Azure portal: Open <strong>DNS zones</strong>, select your zone, and go to <strong>DNS Management</strong> &gt; <strong>DNSSEC</strong> in the left menu. Select <strong>Enable DNSSEC</strong>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/portal-01-dnssec-off.png" data-desc-position="bottom"><img alt="DNSSEC page before signing" src="/images/azure-dns-dnssec/portal-01-dnssec-off.png"></a></p>
+<p>The "Enable DNSSEC" checkbox is clear.</p>
+<p>Select <strong>OK</strong> in the confirmation dialog.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/portal-02-enable-confirm.png" data-desc-position="bottom"><img alt="Confirmation dialog for enabling DNSSEC" src="/images/azure-dns-dnssec/portal-02-enable-confirm.png"></a></p>
+<p>The confirmation dialog has an "OK" button.</p>
+<p>A notification in the upper right says DNSSEC was enabled successfully while signing continues in the background. Refresh the page after about half a minute to see the details.</p>
+<p>Azure CLI:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>dnssec-config<span class="w"> </span>create<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>--zone-name<span class="w"> </span>pichuang.com.tw
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">"provisioningState"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Succeeded"</span><span class="p">,</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nt">"signingKeys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">256</span><span class="p">,</span><span class="w"> </span><span class="nt">"keyTag"</span><span class="p">:</span><span class="w"> </span><span class="mi">3182</span><span class="p">,</span><span class="w">  </span><span class="nt">"securityAlgorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">13</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">257</span><span class="p">,</span><span class="w"> </span><span class="nt">"keyTag"</span><span class="p">:</span><span class="w"> </span><span class="mi">61232</span><span class="p">,</span><span class="w"> </span><span class="nt">"securityAlgorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">13</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">}</span>
+</code></pre></div>
+<p>Signing is complete when <code>provisioningState</code> (Azure's deployment status) is <code>Succeeded</code> and you see a <code>257</code> key (KSK) and a <code>256</code> key (ZSK), both using algorithm <code>13</code>. I ran this a few times and it took about 12 to 40 seconds each time.</p>
+<p>At this point the DNSSEC page says "Signed but not delegated." The zone is signed and the parent does not have your DS yet.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/portal-03-signed-not-delegated.png" data-desc-position="bottom"><img alt="Signed zone with its delegation details" src="/images/azure-dns-dnssec/portal-03-signed-not-delegated.png"></a></p>
+<p>The status is "Signed but not delegated", with "DNSSEC delegation information" below.</p>
+<h3 id="2-check-the-signatures">2. Check the signatures</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 48579
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>www.pichuang.com.tw. 3600 IN A     192.0.2.10
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>www.pichuang.com.tw. 3600 IN RRSIG A 13 4 3600 20261212114342 20261210094342 3182 pichuang.com.tw. AnEVU...omit...
+</code></pre></div>
+<p>The answer now has an <code>RRSIG</code> line. <code>A 13</code> means the A record was signed with algorithm 13, and <code>3182</code> is the ZSK that signed it. The <code>flags</code> field has no <code>ad</code> flag, as expected. Without the DS in the parent, resolvers treat the zone as insecure: it is signed, and there is nothing in the parent to vouch for it.</p>
+<p>I also noticed a change when querying a name that does not exist. Before signing, Azure DNS returned <code>NXDOMAIN</code>. After signing, it returns <code>NOERROR</code> with an NSEC record.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>dig<span class="w"> </span>@ns1-02.azure-dns.com<span class="w"> </span>nope.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec<span class="w"> </span>+norec
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 55481
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>nope.pichuang.com.tw. 300 IN NSEC \000.nope.pichuang.com.tw. RRSIG NSEC
+</code></pre></div>
+<p>This query goes directly to Azure's authoritative server, with recursion disabled by <code>+norec</code>. DNSSEC uses NSEC records to prove a name doesn't exist. Azure uses <a href="https://www.rfc-editor.org/rfc/rfc9824">RFC 9824</a>, Compact Denial of Existence. Each reply says only that the queried name is absent and leaves out the neighboring names, so someone can't enumerate the zone that way. If your monitoring scripts use <code>NXDOMAIN</code> to detect missing names, update them before enabling DNSSEC.</p>
+<h3 id="3-get-the-ds-record">3. Get the DS record</h3>
+<p>Azure portal: Look for DNSSEC delegation information at the bottom of the same DNSSEC page. It is the table in the preceding screenshot. Copy the entire value from the <code>DS record</code> row. The rows below give you the individual fields.</p>
+<p>Azure CLI:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>zone<span class="w"> </span>show<span class="w"> </span>--name<span class="w"> </span>pichuang.com.tw<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'.signingKeys[] | select(.delegationSignerInfo != null) | .delegationSignerInfo'</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">[]</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="p">[</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="p">{</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="nt">"digestAlgorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">    </span><span class="nt">"digestValue"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096EE5C8694"</span><span class="p">,</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">    </span><span class="nt">"record"</span><span class="p">:</span><span class="w"> </span><span class="s2">"61232 13 2 B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096EE5C8694"</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="p">]</span>
+</code></pre></div>
+<p>This command from the official docs extracts the DS information from Azure's JSON response. When I ran it, it also printed an empty <code>[]</code> for the ZSK. You can ignore it. The entry with values is the KSK's DS. If you want just that entry, change the filter to <code>select(.flags == 257)</code>.</p>
+<p>The four fields in <code>record</code>, in order:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value in this test</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key Tag</td>
+<td><code>61232</code></td>
+<td>The KSK's ID. It must match the DNSKEY with flags <code>257</code></td>
+</tr>
+<tr>
+<td>Algorithm</td>
+<td><code>13</code></td>
+<td>ECDSAP256SHA256, the algorithm Azure always uses</td>
+</tr>
+<tr>
+<td>Digest Type</td>
+<td><code>2</code></td>
+<td>SHA-256</td>
+</tr>
+<tr>
+<td>Digest</td>
+<td><code>B930F470...5C8694</code></td>
+<td>The KSK's hash, 64 hexadecimal characters</td>
+</tr>
+</tbody>
+</table>
+<p>These are usually the four fields on the parent's form. Copy any of them incorrectly and the domain goes bogus as soon as the DS is published, making it unreachable.</p>
+<h3 id="4-submit-the-ds-to-the-parent">4. Submit the DS to the parent</h3>
+<p>Where you submit the DS depends on the parent zone:</p>
+<ul>
+<li><code>.gov.tw</code>: In the <a href="https://rs.gsn.gov.tw/gsn/">GSN Domain Name Registration System</a>, go to Domain Name Management &gt; DNSSEC Record Settings, select your domain, and choose Manage. Enter the DS and submit it. The <a href="https://gsn.nat.gov.tw/GSNArticle/Contents?articleId=134">GSN instructions</a> say it takes effect within a day of approval.</li>
+<li>Regular <code>.tw</code> domains or other top-level domains (TLDs): Use your registrar's control panel. That's how I published the algorithm 13 DS for <code>pichuang.com.tw</code> in <code>com.tw</code>, and validation has worked since.</li>
+<li>Parent also on Azure DNS (for example, <code>app.pichuang.com.tw</code> as a child zone of <code>pichuang.com.tw</code>): Add the DS directly to the parent zone. This is how I set up my test zone.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>record-set<span class="w"> </span>ds<span class="w"> </span>add-record<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>--zone-name<span class="w"> </span>pichuang.com.tw<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>--record-set-name<span class="w"> </span>app<span class="w"> </span>--key-tag<span class="w"> </span><span class="m">61232</span><span class="w"> </span>--algorithm<span class="w"> </span><span class="m">13</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span>--digest<span class="w"> </span>B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096EE5C8694<span class="w"> </span>--digest-type<span class="w"> </span><span class="m">2</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">"fqdn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"app.pichuang.com.tw."</span><span class="p">,</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">"TTL"</span><span class="p">:</span><span class="w"> </span><span class="mi">3600</span><span class="p">,</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="nt">"DSRecords"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"algorithm"</span><span class="p">:</span><span class="w"> </span><span class="mi">13</span><span class="p">,</span><span class="w"> </span><span class="nt">"digest"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"algorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"value"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B930F470...5C8694"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"keyTag"</span><span class="p">:</span><span class="w"> </span><span class="mi">61232</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="p">}</span>
+</code></pre></div>
+<p>The <code>ds</code> command group currently prints an experimental warning. You can ignore it. The default TTL is 3600 seconds, so resolvers can cache the DS for up to an hour. If you remove the DS later, that is how long you need to wait.</p>
+<div class="admonition warning">
+<p class="admonition-title">Check with GSN before submitting a .gov.tw DS</p>
+<p>GSN's instructions say they currently accept only DS records generated from RSA/SHA-256 signatures (length 64). Azure DNS only generates DS records with algorithm 13 and has no option to change it. I looked up the published DS records for a few government domains under <code>gov.tw</code> and found several that use algorithm 13. My guess is that the note is about the digest length, since SHA-256 gives you 64 characters.</p>
+<p>Before you submit, ask GSN whether they accept algorithm 13 and how to replace the DS during a KSK rollover. Agree on when to go live with them. The support number is on the <a href="https://gsn.nat.gov.tw/">GSN homepage</a>. Go by what GSN tells you.</p>
+</div>
+<p>Does a child zone need its own signing? Records you add directly to the parent are covered by the parent's signatures. If you create and delegate a separate child zone, sign the child zone and add its DS to the parent. The parent's signatures stop at the delegation. I tested a signed, delegated child zone without a DS. The answer had no <code>ad</code> flag, so resolvers treated it as insecure even though it was signed.</p>
+<h3 id="5-validate-the-chain-of-trust">5. Validate the chain of trust</h3>
+<p>Once the DS takes effect, check that it is in the parent:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>pichuang.com.tw<span class="w"> </span>DS<span class="w"> </span>+short
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>61232 13 2 B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096 EE5C8694
+</code></pre></div>
+<p>All four fields should match what you submitted. <code>dig</code> splits the long digest into two parts when printing it. The value is unchanged.</p>
+<p>Next, check whether validation succeeds. Keep in mind that <code>168.95.1.1</code> does not validate DNSSEC. I queried <code>dnssec-failed.org</code>, a deliberately mis-signed domain, and it returned an answer:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>dnssec-failed.org<span class="w"> </span>A
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 2307
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+</code></pre></div>
+<p>A validating resolver should return <code>SERVFAIL</code> for this domain. You will never see <code>ad</code> from <code>168.95.1.1</code>; it can only show you whether the RRSIG and DS are present. To check validation, use a validating resolver. I compared the results with <code>1.1.1.1</code> and <code>8.8.8.8</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>dig<span class="w"> </span>@1.1.1.1<span class="w">    </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>dig<span class="w"> </span>@8.8.8.8<span class="w">    </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>;; @168.95.1.1
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>;; @1.1.1.1
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>;; @8.8.8.8
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+</code></pre></div>
+<p>Look for <code>ad</code> in <code>flags</code> to confirm validation succeeded. If your agency uses GSN DNS internally, it already validates and you can use it for comparison too.</p>
+<p>If you want to validate locally, use <code>delv</code>. It comes with BIND and validates from the root zone down, just like a resolver:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>delv<span class="w"> </span>www.pichuang.com.tw<span class="w"> </span>A
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>; fully validated
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>www.pichuang.com.tw. 60 IN A 192.0.2.10
+</code></pre></div>
+<p><code>; fully validated</code> means the whole chain checked out. <code>delv</code> fetches the root zone's DNSKEY itself, and that response is over 1 KB. Some network devices drop DNS packets that large. That happens on my home connection, and the query keeps timing out. If you hit this, try another machine or use the resolver comparison above.</p>
+<p>The DNSSEC page in the portal now says "Signed and delegation established." A green check mark replaces the exclamation mark.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/portal-04-signed-delegated.png" data-desc-position="bottom"><img alt="Signed zone with delegation established" src="/images/azure-dns-dnssec/portal-04-signed-delegated.png"></a></p>
+<p>The status is "Signed and delegation established".</p>
+<p>Finally, put the domain into <a href="https://dnsviz.net/">DNSViz</a> to see the entire chain. Enter the domain on the home page. On the first lookup, select Analyze, then Continue when it finishes to see the diagram. Below are the actual results for <code>pichuang.com.tw</code>. The RRset, DNSKEY/DS/NSEC, and Delegation entries under Notices on the left all say Secure.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/dnsviz-pichuang-summary.png" data-desc-position="bottom"><img alt="DNSViz analysis summary for pichuang.com.tw" src="/images/azure-dns-dnssec/dnsviz-pichuang-summary.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/dnsviz-pichuang-com-tw.png" data-desc-position="bottom"><img alt="Chain of trust for pichuang.com.tw in DNSViz" src="/images/azure-dns-dnssec/dnsviz-pichuang-com-tw.png"></a></p>
+<p>Figure 3: The DNSViz chain of trust for <code>pichuang.com.tw</code>. From top to bottom, it shows the root (<code>.</code>), <code>tw</code>, <code>com.tw</code>, and <code>pichuang.com.tw</code>. Each DS points to the next zone's KSK, shown on a gray background. The lines are blue or green throughout. If you see red or yellow, something is off. The root zone key with <code>id=38696</code> is the new KSK that took over in 2026-10.</p>
+<p>The key IDs differ from those in the portal screenshots because the real DNS for <code>pichuang.com.tw</code> is hosted outside Azure. You read the diagram the same way.</p>
+<h3 id="6-maintain-or-disable-signing">6. Maintain or disable signing</h3>
+<p>Who handles key rollover?</p>
+<ul>
+<li>ZSK: Azure rotates it automatically on a regular basis. Replacing a key is called a rollover. You do not have to change anything in the parent or notify anyone.</li>
+<li>KSK: The official docs say you usually do not need to rotate it. If you do, open a support case. A new KSK means a new DS, so send the new DS to the parent. For <code>.gov.tw</code>, arrange the timing with GSN in advance.</li>
+</ul>
+<p>How do you disable DNSSEC? Reverse the order you used to enable it. Remove the DS first.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/migration-timeline-en.png" data-desc-position="bottom"><img alt="Order for enabling and disabling DNSSEC" src="/images/azure-dns-dnssec/migration-timeline-en.png"></a></p>
+<p>Figure 4: The order for enabling and disabling DNSSEC. Once the DS is submitted at the yellow step, a problem with the signature can cause lookups to fail.</p>
+<ol>
+<li>Ask the parent to remove the DS. If the parent zone is in Azure, use <code>az network dns record-set ds delete</code>.</li>
+<li>Wait for the DS record's TTL to expire. The TTL in this test was 3600 seconds, so I had to wait an hour.</li>
+<li>Wait for the portal status to return to "Signed but not delegated" before continuing.</li>
+<li>Disable signing by clearing Enable DNSSEC in the portal or by using the CLI.</li>
+</ol>
+<p>When you clear the checkbox in the portal, a confirmation dialog appears. Select OK.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/portal-05-disable-confirm.png" data-desc-position="bottom"><img alt="Confirmation dialog for disabling DNSSEC" src="/images/azure-dns-dnssec/portal-05-disable-confirm.png"></a></p>
+<p>The confirmation dialog has an "OK" button.</p>
+<p>The Disable DNSSEC pane opens on the right. Steps 1 through 3 cover removing the DS and waiting for its TTL, as above. Type the full zone name before you can select Disable.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/portal-06-disable-blade.png" data-desc-position="bottom"><img alt="Pane that asks for the zone name before disabling DNSSEC" src="/images/azure-dns-dnssec/portal-06-disable-blade.png"></a></p>
+<p>The "Disable DNSSEC" pane has a "Disable" button.</p>
+<p>The portal reminds you of the order. The CLI runs the command without a reminder:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>dnssec-config<span class="w"> </span>delete<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>--zone-name<span class="w"> </span>pichuang.com.tw
+</code></pre></div>
+<p>When I followed that order, lookups from <code>168.95.1.1</code>, <code>1.1.1.1</code>, and <code>8.8.8.8</code> kept working from DS removal through the end of signing.</p>
+<p>What happens if you reverse the order? I tried that too. I disabled signing while the DS was still in the parent zone. The Azure CLI let the command succeed, and all three validation endpoints started returning <code>SERVFAIL</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>;; @1.1.1.1
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: SERVFAIL
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>; EDE: 9 (DNSKEY Missing): (no SEP matching the DS found for pichuang.com.tw.)
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>;; @8.8.8.8
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: SERVFAIL
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>; EDE: 10 (RRSIGs Missing): (For www.pichuang.com.tw/a)
+</code></pre></div>
+<p><code>EDE</code> means <a href="https://www.rfc-editor.org/rfc/rfc8914">RFC 8914 Extended DNS Errors</a>. The resolver adds an explanation after <code>SERVFAIL</code>. Code 9 means the parent's DS has no matching key. Code 10 means the record is missing a signature. <code>SEP</code> here refers to the KSK. To recover, remove the DS as soon as possible and wait for it to expire from caches. This is why GSN tells you to leave the DS unset if you have not enabled DNSSEC for the domain.</p>
+<p>The same rule applies when switching DNS providers. You cannot export the Azure private keys. Remove the DS, switch the NS records, sign the zone on the new platform, and submit the new DS. The zone is insecure for part of the migration, and lookups keep working.</p>
+<h3 id="common-errors-and-how-to-troubleshoot-them">Common errors and how to troubleshoot them</h3>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Likely cause</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A validating resolver returns <code>SERVFAIL</code>; retrying with <code>+cd</code> (skip validation for the query) returns an answer</td>
+<td>DNSSEC validation failed. The DS may be wrong, or it may still be in the parent after signing was disabled</td>
+<td>Confirm with <code>dig +cd</code>, then check which link is red in DNSViz. Remove the incorrect DS first</td>
+</tr>
+<tr>
+<td>EDE 9 DNSKEY Missing</td>
+<td>No DNSKEY matches the parent's DS</td>
+<td>Check the Key Tag and digest against the key with flags <code>257</code></td>
+</tr>
+<tr>
+<td>EDE 10 RRSIGs Missing</td>
+<td>The zone is unsigned and the parent still has a DS</td>
+<td>Re-enable signing or remove the DS</td>
+</tr>
+<tr>
+<td><code>ad</code> never appears</td>
+<td>The resolver does not validate, or the parent has no DS yet</td>
+<td>Query <code>1.1.1.1</code>, <code>8.8.8.8</code>, or GSN DNS. Use <code>dig DS</code> to check the parent</td>
+</tr>
+<tr>
+<td>The portal still says "Signed but not delegated"</td>
+<td>The DS has not taken effect yet, or the network blocks delegation checking</td>
+<td>Check with <code>dig DS</code> or the <a href="https://aka.ms/DNSSECdebugger">DNSSEC debugger</a></td>
+</tr>
+<tr>
+<td>Monitoring says a name exists when it doesn't</td>
+<td>After signing, a nonexistent name returns <code>NOERROR</code> with NSEC</td>
+<td>Check whether ANSWER is empty. Don't rely on <code>NXDOMAIN</code> alone</td>
+</tr>
+</tbody>
+</table>
+<p>See the <a href="https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-6">IANA DNS RCODE registry</a> for the definition of <code>SERVFAIL</code> (RCODE 2).</p>
+<h2 id="do-your-users-have-a-validating-resolver">Do your users have a validating resolver?</h2>
+<p>The steps above cover the authoritative side: you sign your own domain so others can validate it. Whether your users are protected depends on the resolver they use:</p>
+<ul>
+<li>The default Azure VNet resolver, <code>168.63.129.16</code>, does not validate. I queried <code>dnssec-failed.org</code> from a VM in a VNet and got an answer. I saw the same behavior with Azure Firewall DNS Proxy. The official docs also say the default resolver does not validate DNSSEC.</li>
+<li>The Azure DNS Private Resolver docs do not mention DNSSEC validation. Its queries ultimately go to Azure DNS, so I suspect it behaves the same way. I have yet to test it.</li>
+<li>To validate DNSSEC in Azure, run your own validating resolver and point your VNet DNS settings at it. Forward queries for Private DNS zones (zones visible only within the VNet) back to <code>168.63.129.16</code>.</li>
+<li>If you run a validating resolver, check its built-in trust anchor. The root zone <a href="https://www.icann.org/resources/pages/ksk-rollover">switched to the new KSK</a> (Key Tag 38696) on 2026-10-11. The old KSK-2017 is scheduled for revocation on 2027-01-11.</li>
+</ul>
+<h2 id="what-about-azure-taiwan-north">What about Azure Taiwan North?</h2>
+<p>Now that the Taiwan region is open, can you put DNS in Taiwan too? I'll cover what opened in Taiwan North before getting back to DNS.</p>
+<ul>
+<li>Generally available since 2026-12-08: Microsoft's <a href="https://news.microsoft.com/source/asia/2026/12/08/general-availability-of-taiwan-north-cloud-region/">GA announcement</a> says all customers can select <code>Taiwan North</code> in the Azure portal starting that day.</li>
+<li>Location and availability zones: The <a href="https://learn.microsoft.com/azure/reliability/regions-list">region list</a> puts the physical location in Taipei and lists 3 availability zones.</li>
+<li>The paired region is Taiwan Northwest: The list marks it as restricted access. Customers generally cannot create resources there directly. It is mainly reserved for specific scenarios such as disaster recovery in a separate region.</li>
+<li>Data residency: The announcement says the region can help government agencies and businesses meet requirements to keep data in Taiwan.</li>
+<li>The announcement does not list the services available at launch. Check <a href="https://azure.microsoft.com/explore/global-infrastructure/products-by-region/">Products by region</a> for the services you need in Taiwan North.</li>
+<li>Microsoft plans to host the <a href="https://frontiertour.microsoft.com/flow/microsoft/taipei27/citylanding/page/cityhome">Microsoft Frontier Tour</a> in Taipei on 2027-01-20, with Taiwan North as one of the main topics. If you are interested, you can save yourself a spot.</li>
+</ul>
+<p>Back to DNS. Azure DNS public zones are global. Microsoft lists Azure DNS as a global service in its <a href="https://learn.microsoft.com/azure/reliability/regions-nonregional-services">list of nonregional services</a>. Its name servers use Anycast worldwide, which routes queries to the closest node. You can create a resource group in Taiwan North, and the DNS zone's location is still always <code>global</code>. That's what <code>az network dns zone create</code> returns in <code>location</code>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-dnssec/anycast-en.png" data-desc-position="bottom"><img alt="Anycast routing and failover" src="/images/azure-dns-dnssec/anycast-en.png"></a></p>
+<p>Figure 5: Anycast in three steps. Several nodes announce the same name server IP, and routing sends queries from Taiwan to the closest node. If that node goes down, queries automatically go to the next one without any resolver changes. The nodes in the diagram are illustrative; they do not show the locations of Azure DNS data centers.</p>
+<p>This does not affect DNSSEC. The signing, DS, and validation steps are the same. If Azure Policy restricts you to <code>taiwannorth</code>, add <code>global</code> to the allowed locations too. Otherwise, you will not be able to create the DNS zone.</p>
+<h2 id="after-the-test">After the test</h2>
+<p>The wrong-order test stuck with me most. Azure doesn't stop you at all: run the command and lookups break immediately. Get DNSSEC right and nobody notices, get it wrong and the whole internet notices XD Sign first, verify, then submit the DS. When you turn it off, go in reverse.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://gsn.nat.gov.tw/GSNArticle/Contents?articleId=134">GSN DNSSEC information page (in Chinese)</a></li>
+<li><a href="https://gsn.nat.gov.tw/GSNNews/NewsContents/198a27ad0ee000009047">GSN DNSSEC validation announcement (in Chinese)</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dnssec">DNSSEC overview - Azure DNS</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dnssec-how-to">How to sign your Azure Public DNS zone with DNSSEC</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dnssec-unsign">How to unsign your Azure Public DNS zone</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-protect-zones-recordsets">How to protect DNS zones and records</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-faq">Azure DNS FAQ</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9364">RFC 9364: DNS Security Extensions (DNSSEC)</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9824">RFC 9824: Compact Denial of Existence in DNSSEC</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8914">RFC 8914: Extended DNS Errors</a></li>
+<li><a href="https://www.icann.org/resources/pages/ksk-rollover">ICANN: Root Zone KSK Rollover</a></li>
+<li><a href="https://news.microsoft.com/source/asia/2026/12/08/general-availability-of-taiwan-north-cloud-region/">General Availability of Taiwan North Cloud Region</a></li>
+<li><a href="https://frontiertour.microsoft.com/flow/microsoft/taipei27/citylanding/page/cityhome">Microsoft Frontier Tour Taipei</a></li>
+<li><a href="https://learn.microsoft.com/azure/reliability/regions-list">List of Azure regions</a></li>
+<li><a href="https://learn.microsoft.com/azure/reliability/regions-nonregional-services">Azure nonregional services</a></li>
+</ul>
+        
+
+
+
+
+
+
+  
+  
+
+
+        
+  
+
+
+  
+
+
+        
+  <h2 id="__comments">Comments</h2>
+    <script src="https://giscus.app/client.js" data-repo="pichuang/pichuang.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnk3NzkzNTgwNw==" data-category="General" data-category-id="DIC_kwDOBKU0v84CT0Z2" data-mapping="title" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="light" data-lang="zh-TW" crossorigin="anonymous" async="">
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme)
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+    
+      <div class="md-sidebar md-sidebar--secondary book-toc" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            
+
+<nav class="md-nav md-nav--secondary" aria-label="In this chapter">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      In this chapter
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-dnssec-protects-against" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What DNSSEC protects against
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#terms-used-in-this-post" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Terms used in this post
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Test setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0-check-the-prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0. Check the prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#1-enable-dnssec-signing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Enable DNSSEC signing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-check-the-signatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Check the signatures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-get-the-ds-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Get the DS record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-submit-the-ds-to-the-parent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Submit the DS to the parent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-validate-the-chain-of-trust" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Validate the chain of trust
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-maintain-or-disable-signing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Maintain or disable signing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#common-errors-and-how-to-troubleshoot-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common errors and how to troubleshoot them
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#do-your-users-have-a-validating-resolver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Do your users have a validating resolver?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-about-azure-taiwan-north" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What about Azure Taiwan North?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#after-the-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After the test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+          </div>
+        </div>
+      </div>
+    
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+    </div>
+  
+  
+  
+    
+
+
+
+
+
+<div id="analytics-preferences" lang="en">
+  <div class="analytics-preferences-actions">
+    <a href="privacy.html">Privacy notice</a>
+    <button type="button" aria-haspopup="dialog" aria-controls="analytics-preferences-dialog" hidden="">Analytics preferences</button>
+  </div>
+  <div id="analytics-preferences-notice" role="status"></div>
+  <dialog id="analytics-preferences-dialog" class="md-typeset" aria-labelledby="analytics-preferences-title" aria-describedby="analytics-preferences-description analytics-preferences-status">
+    <h2 id="analytics-preferences-title">Analytics preferences</h2>
+    <p id="analytics-preferences-description">This site uses Google Analytics to measure site usage. By default, it doesn't set analytics cookies for visitors in the European Economic Area (EEA), the United Kingdom, or Switzerland.</p>
+    <p id="analytics-preferences-status">Current setting: Use the regional default</p>
+    <form method="dialog" class="analytics-preferences-actions">
+      <button type="submit" value="" autofocus="">Close</button>
+      <button type="submit" value="denied">Don't allow analytics</button>
+      <button type="submit" value="granted">Allow analytics</button>
+    </form>
+    <a href="privacy.html">Privacy notice</a>
+  </dialog>
+</div>
+<script>
+  (() => {
+    const consent = window.blogAnalyticsConsent;
+    const controls = document.getElementById("analytics-preferences");
+    const trigger = controls.querySelector("button");
+    const dialog = controls.querySelector("dialog");
+    const status = document.getElementById("analytics-preferences-status");
+    const notice = document.getElementById("analytics-preferences-notice");
+    // Instant navigation replaces the footer but not the root element.
+    document.documentElement.lang = "en";
+    if (!consent || typeof dialog.showModal !== "function") return;
+
+    const messages = {"default": "Current setting: Use the regional default", "denied": "Current setting: Don\u0027t allow analytics", "granted": "Current setting: Allow analytics"};
+    trigger.addEventListener("click", () => {
+      status.textContent = messages[consent.preference || "default"];
+      // Some browsers do not focus buttons on pointer activation.
+      trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      if (choice === "granted" || choice === "denied") {
+        notice.textContent = consent.setPreference(choice) ? "" : "Your browser couldn\u0027t save your preference. Your choice applies to this page only.";
+      }
+    });
+    dialog.querySelector("a").addEventListener("click", () => dialog.close());
+    trigger.hidden = false;
+  })();
+</script>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/pichuang" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/phil-huang-09b09895" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8c0-14.3 5.7-27.9 15.8-38S39.6 0 53.8 0s27.9 5.7 38 15.8 15.8 23.8 15.8 38c0 29.7-24.1 54.3-53.8 54.3M447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.youtube.com/@pichuang-tw" target="_blank" rel="noopener" title="www.youtube.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://blog.pichuang.com.tw/slides" target="_blank" rel="noopener" title="Slides" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112m-16 432V352c0-8.8 7.2-16 16-16s16 7.2 16 16v160c0 17.7 14.3 32 32 32s32-14.3 32-32V176h128c17.7 0 32-14.3 32-32s-14.3-32-32-32h-16V64h192v192H384v-32h-64v48c0 26.5 21.5 48 48 48h224c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48H368c-26.5 0-48 21.5-48 48v64H197.3c-45.6 0-88.5 21.6-115.6 58.2l-67.4 90.7c-10.5 14.2-7.6 34.2 6.6 44.8s34.2 7.6 44.8-6.6l46.3-62.4V512c0 17.7 14.3 32 32 32s32-14.3 32-32"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["announce.dismiss", "content.code.copy", "content.code.annotate", "navigation.instant", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.path", "navigation.sections", "navigation.indexes", "navigation.expand", "navigation.prune", "navigation.top", "toc.follow", "toc.integrate", "search.suggest", "search.highlight", "header.autohide"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/table-code-wrap.js"></script>
+      
+        <script src="../assets/javascripts/bandwidth-calculator.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

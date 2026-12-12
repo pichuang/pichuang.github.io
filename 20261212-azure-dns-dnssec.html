@@ -1,0 +1,2845 @@
+<!DOCTYPE html><html lang="zh-Hant" class="no-js"><head>
+    
+  
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open Knowledge, Open Source, Open Mind">
+      
+      
+        <meta name="author" content="pichuang@cloudnative.tw (Phil Huang)">
+      
+      
+        <link rel="canonical" href="https://blog.pichuang.com.tw/20261212-azure-dns-dnssec.html">
+      
+      
+        <link rel="prev" href="20261211-windows-dns-delegation-ip-as-ns.html">
+      
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="feed_rss_updated.xml">
+      
+      <link rel="icon" href="assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+  <meta name="color-scheme" content="light dark">
+    
+    
+    
+      
+    
+    
+    
+    
+      
+    
+    
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+    <meta property="og:title" content="DNSSEC: Azure DNS 該怎麼簽、怎麼驗?">
+    <meta property="og:description" content="最近有不少機關的 DNS 管理員來問同一件事：網域放在 Azure DNS，DNSSEC 要怎麼開、DS 要交給誰、開完怎麼知道有沒有成功?">
+    <meta property="og:url" content="https://blog.pichuang.com.tw/20261212-azure-dns-dnssec.html">
+    <meta property="og:image" content="https://blog.pichuang.com.tw/images/azure-dns-dnssec/og-azure-dns-dnssec.png">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="DNSSEC: Azure DNS 該怎麼簽、怎麼驗?">
+    <meta name="twitter:description" content="最近有不少機關的 DNS 管理員來問同一件事：網域放在 Azure DNS，DNSSEC 要怎麼開、DS 要交給誰、開完怎麼知道有沒有成功?">
+    <meta name="twitter:image" content="https://blog.pichuang.com.tw/images/azure-dns-dnssec/og-azure-dns-dnssec.png">
+      
+      
+      <link rel="alternate" hreflang="zh-Hant" href="https://blog.pichuang.com.tw/20261212-azure-dns-dnssec.html">
+      <link rel="alternate" hreflang="en" href="https://blog.pichuang.com.tw/en/azure-dns-dnssec.html">
+      
+      
+      
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "author": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "dateModified": "2026-12-12T00:00:00+08:00", "datePublished": "2026-12-12T00:00:00+08:00", "description": "\u6700\u8fd1\u6709\u4e0d\u5c11\u6a5f\u95dc\u7684 DNS \u7ba1\u7406\u54e1\u4f86\u554f\u540c\u4e00\u4ef6\u4e8b\uff1a\u7db2\u57df\u653e\u5728 Azure DNS\uff0cDNSSEC \u8981\u600e\u9ebc\u958b\u3001DS \u8981\u4ea4\u7d66\u8ab0\u3001\u958b\u5b8c\u600e\u9ebc\u77e5\u9053\u6709\u6c92\u6709\u6210\u529f?", "headline": "DNSSEC: Azure DNS \u8a72\u600e\u9ebc\u7c3d\u3001\u600e\u9ebc\u9a57?", "image": "https://blog.pichuang.com.tw/images/azure-dns-dnssec/og-azure-dns-dnssec.png", "inLanguage": "zh-Hant", "mainEntityOfPage": "https://blog.pichuang.com.tw/20261212-azure-dns-dnssec.html", "publisher": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "url": "https://blog.pichuang.com.tw/20261212-azure-dns-dnssec.html"}</script>
+  
+
+    
+      
+        <title>DNSSEC: Azure DNS 該怎麼簽、怎麼驗? - 魂系架構 Phil's Workspace</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/extra.css?v=20261212c">
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+  
+    <script id="analytics-consent">
+        (() => {
+    const storageKey = "slides-analytics-consent";
+    const restrictedRegions = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "IS", "LI", "NO", "GB", "CH",
+    ];
+    const deniedAds = {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ...deniedAds,
+      region: restrictedRegions,
+    });
+    gtag("consent", "default", {
+      analytics_storage: "granted",
+      ...deniedAds,
+    });
+
+    // content_group goes in each page's gtag config call (GA4 ignores it in set()):
+    // the blog in overrides/partials/integrations/analytics/google.html,
+    // the subnet calculator in azure-subnets.html, slides in /slides/.
+
+    function readPreference() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved === "granted" || saved === "denied" ? saved : null;
+      } catch (error) {
+        console.warn("Could not read the analytics preference.", error);
+        return null;
+      }
+    }
+
+    function updateConsent(choice) {
+      gtag("consent", "update", { analytics_storage: choice, ...deniedAds });
+    }
+
+    window.blogAnalyticsConsent = {
+      preference: readPreference(),
+      setPreference(choice) {
+        this.preference = choice;
+        updateConsent(choice);
+        try {
+          localStorage.setItem(storageKey, choice);
+          return true;
+        } catch (error) {
+          console.warn("Could not save the analytics preference.", error);
+          return false;
+        }
+      },
+    };
+    if (window.blogAnalyticsConsent.preference !== null)
+      updateConsent(window.blogAnalyticsConsent.preference);
+  })();
+    </script>
+  
+  
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8MQRY98QB2",{content_group:"blog"}),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8MQRY98QB2",{page_path:t.pathname,content_group:"blog"})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+
+    
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+
+  <link href="assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#dnssec-azure-dns" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="." title="魂系架構 Phil's Workspace" class="md-header__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="assets/images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            魂系架構 Phil's Workspace
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              DNSSEC: Azure DNS 該怎麼簽、怎麼驗?
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為淺色" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切換為淺色" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為深色" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換為深色" for="__palette_2" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="跟隨系統設定" type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="跟隨系統設定" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="wiki/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Wiki
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="azure-subnets.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Azure Visual Subnet Calculator
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="about.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="en/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  English
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden="">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="." title="魂系架構 Phil's Workspace" class="md-nav__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="assets/images/logo.svg" alt="logo">
+
+    </a>
+    魂系架構 Phil's Workspace
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" checked="">
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Blog
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_2">
+        
+          
+          <label class="md-nav__link" for="__nav_1_2" id="__nav_1_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2026.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2024.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2024
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2023.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2023
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2022.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2022
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2021.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2021
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2020.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2020
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2019.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2019
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_3">
+        
+          
+          <label class="md-nav__link" for="__nav_1_3" id="__nav_1_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ansible.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ansible
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="automation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="azure.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    azure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="cncf.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    cncf
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="container.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    container
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="homecloud.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    homecloud
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="kubernetes.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="linux.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="misc.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    misc
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="networking.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="o11y.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    o11y
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="openai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    openai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="openshift.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    openshift
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="personal.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    personal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sla.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sla
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sustainability.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sustainability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_4">
+        
+          
+          <label class="md-nav__link" for="__nav_1_4" id="__nav_1_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authors
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Authors
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="author/url.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phil Huang
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="wiki/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wiki
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="azure-subnets.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Azure Visual Subnet Calculator
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="about.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="en/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="index.html" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+                  <span class="md-ellipsis">Back to index</span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="https://avatars.githubusercontent.com/u/5253671" alt="Phil Huang">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://blog.pichuang.com.tw">Phil Huang</a>
+                        
+                      </strong>
+                      <br>
+                      Microsoft Senior Cloud Solution Architect | CNCF Ambassador
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">Metadata</span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"></path></svg>
+                        <time datetime="2026-12-12 00:00:00+08:00" class="md-ellipsis">2026-12-12</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"></path></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="networking.html">networking</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+        
+        
+  
+
+
+  <nav class="md-tags">
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:dnssec" class="md-tag">dnssec</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:dns" class="md-tag">dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:azure-dns" class="md-tag">azure dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:azure" class="md-tag">azure</a>
+      
+    
+  </nav>
+
+        
+  
+  
+
+        <div class="book-chapter">2026</div>
+        
+        <h1 id="dnssec-azure-dns">DNSSEC: Azure DNS 該怎麼簽、怎麼驗?</h1>
+<p>最近有不少機關的 DNS 管理員來問同一件事：網域放在 Azure DNS，DNSSEC 要怎麼開、DS 要交給誰、開完怎麼知道有沒有成功?</p>
+<p>背景是 GSN 政府網際服務網開了 <a href="https://gsn.nat.gov.tw/GSNArticle/Contents?articleId=134">DNSSEC 專區</a>，而且 <a href="https://gsn.nat.gov.tw/GSNNews/NewsContents/198a27ad0ee000009047">GSN DNS 從 2025-08-18 起開啟 DNSSEC 驗證</a>，簽錯的網域在 GSN 使用者那邊會直接解析失敗。所以開 DNSSEC 時順序很重要，做錯會直接斷線。這篇用我自己放在 Azure DNS 的測試網域從頭跑一次，每一步都寫清楚看到什麼才算成功</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/chain-of-trust.png" data-desc-position="bottom"><img alt="DNSSEC 信任鏈" src="images/azure-dns-dnssec/chain-of-trust.png"></a></p>
+<p><strong>圖 1</strong>：DNSSEC 信任鏈。從根區域一路到你自己的網域，每一層都用 DS 紀錄替下一層的金鑰背書</p>
+<!--more-->
+
+<p>English version: <a href="/en/azure-dns-dnssec.html">DNSSEC on Azure DNS: How Do You Sign and Validate?</a></p>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li>Azure Public DNS 開 DNSSEC 只要一個指令，大約 35 秒簽完。金鑰由 Azure 管，ZSK 自動輪替，演算法固定是 <strong>ECDSAP256SHA256 (13)</strong></li>
+<li>開完之後要把 <strong>KSK 的 DS</strong> 交給上層：.gov.tw 走 GSN 的窗口、一般 .tw 走註冊商、上層也在 Azure DNS 就自己加</li>
+<li>順序是 <strong>先簽 → 自我檢查 → 再送 DS</strong>；停用時反過來，<strong>DS 先撤、等 TTL 過期、才關簽章</strong>。Azure CLI 不會擋錯誤的順序</li>
+<li><code>168.95.1.1</code>、Azure 預設的 <code>168.63.129.16</code> 都<strong>不做驗證</strong>，用它們查只能確認有沒有 RRSIG，要看 <code>ad</code> 旗標得用會驗證的解析器</li>
+<li>GSN 的 DS 說明寫 "目前僅接受 RSA/SHA-256 簽署產生之 DS"，Azure 給的是演算法 13，<strong>送件前先跟 GSN 窗口確認</strong></li>
+</ul>
+<h2 id="why-dnssec">Why: DNSSEC 在保護什麼</h2>
+<p>傳統 DNS 回應沒有簽章，解析器收到一個看起來對的答案就會收下，還會快取起來給後面的人用。攻擊者只要搶先塞一個假答案，或在路徑上改掉回應，使用者就會被帶到假網站，網址列看起來完全正常</p>
+<p>DNSSEC 的作法是權威伺服器用私鑰替每一組紀錄簽章，解析器用公鑰驗，驗不過就丟掉、回 <code>SERVFAIL</code>。白話來說，它確認的是答案有沒有被改過</p>
+<p>幾件常被拿出來講的事：</p>
+<table>
+<thead>
+<tr>
+<th>年份</th>
+<th>事件</th>
+<th>DNSSEC 擋不擋得住</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2008</td>
+<td><a href="https://www.kb.cert.org/vuls/id/800113">Kaminsky DNS 快取下毒</a>，可以把整個網域的答案一起汙染</td>
+<td>擋得住，來源埠隨機化只是拉高門檻</td>
+</tr>
+<tr>
+<td>2018</td>
+<td><a href="https://www.internetsociety.org/blog/2018/04/amazons-route-53-bgp-hijack/">Route 53 的 IP 前綴被 BGP 劫持</a>，假 DNS 伺服器把加密貨幣錢包使用者導去假站</td>
+<td>網域有簽、解析端有驗的話，假答案會被丟掉，使用者看到的是解析失敗</td>
+</tr>
+<tr>
+<td>2019</td>
+<td><a href="https://www.cisa.gov/emergency-directive-19-01">美國 CISA 緊急指令 ED 19-01</a>，攻擊者盜用 DNS 管理帳號直接改紀錄</td>
+<td><strong>擋不住</strong>，拿到管理權的人連 DS 都能改，要靠 MFA 和稽核</td>
+</tr>
+<tr>
+<td>2020</td>
+<td><a href="https://blog.cloudflare.com/sad-dns-explained/">SAD DNS (CVE-2020-25705)</a>，用旁路通道讓快取下毒又變得可行</td>
+<td>擋得住，研究者提到這招對有簽章的網域無效</td>
+</tr>
+</tbody>
+</table>
+<p>帳號被盜、DDoS、隱私這些 DNSSEC 都管不到，它處理的就是偽造答案這一類</p>
+<h2 id="_1">名詞先對齊</h2>
+<p>後面會一直出現這些詞，先用白話講一次：</p>
+<table>
+<thead>
+<tr>
+<th>術語</th>
+<th>白話</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>權威伺服器</td>
+<td>真正放你網域紀錄的那台，Azure DNS 就是</td>
+</tr>
+<tr>
+<td>解析器 (Resolver)</td>
+<td>幫使用者去問答案的那台，像 <code>168.95.1.1</code>、<code>8.8.8.8</code>、公司內部的 DNS。會驗證的解析器才擋得住假答案</td>
+</tr>
+<tr>
+<td>委派</td>
+<td>上層 (例如 <code>com.tw</code>) 寫一筆紀錄說 "這個網域歸那幾台伺服器管"。DS 也是由上層幫你放</td>
+</tr>
+<tr>
+<td>RRSIG</td>
+<td>每一組紀錄後面附的簽名，證明這筆紀錄沒被改過</td>
+</tr>
+<tr>
+<td>DNSKEY</td>
+<td>你網域的公鑰，用來驗 RRSIG。flags <code>256</code> 是 <strong>ZSK</strong> (Zone Signing Key)，負責簽一般紀錄；<code>257</code> 是 <strong>KSK</strong> (Key Signing Key)，只負責簽 DNSKEY 本身</td>
+</tr>
+<tr>
+<td>DS (Delegation Signer)</td>
+<td>放在 <strong>上層</strong> 的一筆紀錄，內容是你 KSK 的指紋。上層等於幫你背書 "這把鑰匙是他的"。這就是要交出去的東西</td>
+</tr>
+<tr>
+<td>Key Tag</td>
+<td>金鑰的短編號，方便對照是哪一把，不是密碼</td>
+</tr>
+<tr>
+<td>摘要 (Digest)</td>
+<td>用 SHA-256 算出來的指紋，固定 64 個十六進位字元，抄錯一個字就對不上</td>
+</tr>
+<tr>
+<td>ad 旗標 (Authenticated Data)</td>
+<td>解析器回答時附上的 "我驗過了，是真的" 標記，只有驗證成功才會出現</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>一筆紀錄可以被解析器記住多久，單位是秒。3600 就是一小時內大家都可能拿舊資料</td>
+</tr>
+<tr>
+<td>信任錨 (Trust Anchor)</td>
+<td>解析器內建、無條件相信的根區域金鑰，整條鏈都從它開始驗</td>
+</tr>
+</tbody>
+</table>
+<p>解析器只會得到三種結果：</p>
+<table>
+<thead>
+<tr>
+<th>狀態</th>
+<th>什麼情況</th>
+<th>解析器怎麼做</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>secure (安全)</td>
+<td>每一環都對得上</td>
+<td>回答案，帶 <code>ad</code></td>
+</tr>
+<tr>
+<td>insecure (沒保護)</td>
+<td>上層 <strong>沒有</strong> 你的 DS</td>
+<td>照舊回答案，不驗</td>
+</tr>
+<tr>
+<td>bogus (驗證失敗)</td>
+<td>上層 <strong>有</strong> DS，但簽章驗不過或拿不出來</td>
+<td>回 <code>SERVFAIL</code>，使用者就是連不上</td>
+</tr>
+</tbody>
+</table>
+<p>上層沒有 DS 的時候，你在自己區域裡怎麼簽都不會影響使用者；DS 一上架，簽章出任何狀況都會變成解析失敗</p>
+<p><code>dig</code> 回應第一行的 <code>status</code> 也會一直出現：<code>NOERROR</code> 是正常有回應，<code>NXDOMAIN</code> 是這個名稱不存在，<code>SERVFAIL</code> 是解析器查不出來 (DNSSEC 驗不過也是這個)</p>
+<h2 id="_2">實作前的環境</h2>
+<ul>
+<li>範例網域：下面一律用 <code>pichuang.com.tw</code> 示意。這個網域其實早就簽好了，所以實際操作是在我放在 Azure Public DNS 上的另一個測試區域跑的，指令輸出和 Portal 畫面裡的名稱換成 <code>pichuang.com.tw</code>，金鑰、DS 這些數值都是那次的實際結果</li>
+<li>Portal 是繁體中文介面，括號內附英文介面的名稱</li>
+<li>Azure CLI 2.x，<code>jq</code> 拿來整理輸出 (把一大坨 JSON 挑出要的欄位)</li>
+<li>測試時間是 2026-12-11</li>
+</ul>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/azure-ds-flow.png" data-desc-position="bottom"><img alt="Azure DNS 開啟 DNSSEC 的流程" src="images/azure-dns-dnssec/azure-ds-flow.png"></a></p>
+<p><strong>圖 2</strong>：Azure DNS 從前置檢查、開啟簽章、取得 DS 到上層生效的流程，下半部是上層也在 Azure DNS 的子區域</p>
+<h3 id="0">0. 前置檢查</h3>
+<p>權限的部分，內建角色 <strong>DNS Zone Contributor</strong> 就夠了，而且可以只指派在那一個 DNS 區域上，不用給整個資源群組。開關 DNSSEC 用到的是 <code>Microsoft.Network/dnszones/dnssecConfigs/default/write</code> 和 <code>.../delete</code>，這個角色都有涵蓋。要在父區域加 DS 的人，則需要父區域的同一個角色</p>
+<div class="highlight"><span class="filename">只給單一區域的 DNS Zone Contributor</span><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>az<span class="w"> </span>role<span class="w"> </span>assignment<span class="w"> </span>create<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--assignee<span class="w"> </span><span class="s2">"&lt;user email address&gt;"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>--role<span class="w"> </span><span class="s2">"DNS Zone Contributor"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>--scope<span class="w"> </span><span class="s2">"/subscriptions/&lt;subscription id&gt;/resourceGroups/&lt;resource group name&gt;/providers/Microsoft.Network/DnsZones/&lt;zone name&gt;/"</span>
+</code></pre></div>
+<p>區域類型要是 Public，Private DNS zone 沒有 DNSSEC 這個功能</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>zone<span class="w"> </span>show<span class="w"> </span>-g<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>-n<span class="w"> </span>pichuang.com.tw<span class="w"> </span>--query<span class="w"> </span><span class="s2">"{type:zoneType, ns:nameServers}"</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"ns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="s2">"ns1-02.azure-dns.com."</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="s2">"ns2-02.azure-dns.net."</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="s2">"ns3-02.azure-dns.org."</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="s2">"ns4-02.azure-dns.info."</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Public"</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>type</code> 是 <code>Public</code> 才往下做</p>
+<p>上層委派也要正確，外面查到的 NS 要跟上面那四台一樣，而且這時候還不該有 DS：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>pichuang.com.tw<span class="w"> </span>NS<span class="w"> </span>+short
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>pichuang.com.tw<span class="w"> </span>DS<span class="w"> </span>+short
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ns2-02.azure-dns.net.
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>ns3-02.azure-dns.org.
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>ns4-02.azure-dns.info.
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>ns1-02.azure-dns.com.
+</code></pre></div>
+<p>NS 對得上、DS 查不到東西，就是乾淨的起點。<code>+short</code> 只是讓 <code>dig</code> 只印答案。另外，App Service Domain 買的網域不支援 DNSSEC，因為沒辦法把 DS 交給上層</p>
+<h3 id="1-dnssec">1. 開啟 DNSSEC 簽章</h3>
+<p><strong>Portal</strong>：DNS 區域 → 選你的區域 → 左邊 <strong>DNS 管理 → DNSSEC</strong> → 勾選 <strong>啟用 DNSSEC</strong> (Enable DNSSEC)</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/portal-01-dnssec-off.png" data-desc-position="bottom"><img alt="DNSSEC 頁面，還沒啟用" src="images/azure-dns-dnssec/portal-01-dnssec-off.png"></a></p>
+<p>跳出確認視窗後按 <strong>確定</strong> (OK)</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/portal-02-enable-confirm.png" data-desc-position="bottom"><img alt="啟用 DNSSEC 的確認視窗" src="images/azure-dns-dnssec/portal-02-enable-confirm.png"></a></p>
+<p>右上角會先跳 <strong>已成功啟用 DNSSEC</strong> 的通知，但簽章還在背景跑，大概半分鐘後重新整理頁面才會看到下面的詳細資料</p>
+<p><strong>Azure CLI</strong>：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>dnssec-config<span class="w"> </span>create<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>--zone-name<span class="w"> </span>pichuang.com.tw
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">"provisioningState"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Succeeded"</span><span class="p">,</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nt">"signingKeys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">256</span><span class="p">,</span><span class="w"> </span><span class="nt">"keyTag"</span><span class="p">:</span><span class="w"> </span><span class="mi">3182</span><span class="p">,</span><span class="w">  </span><span class="nt">"securityAlgorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">13</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">257</span><span class="p">,</span><span class="w"> </span><span class="nt">"keyTag"</span><span class="p">:</span><span class="w"> </span><span class="mi">61232</span><span class="p">,</span><span class="w"> </span><span class="nt">"securityAlgorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">13</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">}</span>
+</code></pre></div>
+<p>看到 <code>provisioningState</code> (Azure 的部署狀態) 是 <code>Succeeded</code>，而且有一把 <code>257</code> (KSK)、一把 <code>256</code> (ZSK)，演算法都是 <code>13</code>，就是簽好了。我測了幾次，每次大約 12～40 秒</p>
+<p>這時候 Portal 的 DNSSEC 頁面狀態會顯示 <strong>已簽署但未委派</strong> (Signed but not delegated)，意思是區域簽好了，但上層還沒有你的 DS</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/portal-03-signed-not-delegated.png" data-desc-position="bottom"><img alt="已簽署但未委派，下方是 DNSSEC 委派資訊" src="images/azure-dns-dnssec/portal-03-signed-not-delegated.png"></a></p>
+<h3 id="2">2. 自我檢查</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 48579
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>www.pichuang.com.tw. 3600 IN A     192.0.2.10
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>www.pichuang.com.tw. 3600 IN RRSIG A 13 4 3600 20261212114342 20261210094342 3182 pichuang.com.tw. AnEVU...omit...
+</code></pre></div>
+<p>答案後面多了一行 <code>RRSIG</code>，<code>A 13</code> 代表用演算法 13 簽，<code>3182</code> 是簽它的 ZSK。<code>flags</code> 沒有 <code>ad</code> 是正常的，因為上層還沒有 DS，外界把它當 insecure，也就是 "有簽但沒人替它背書"</p>
+<p>順便看到一個行為差異：簽章之後，查一個 <strong>不存在</strong> 的名稱，Azure DNS 回的是 <code>NOERROR</code> 加一筆 NSEC，不是以前的 <code>NXDOMAIN</code></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>dig<span class="w"> </span>@ns1-02.azure-dns.com<span class="w"> </span>nope.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec<span class="w"> </span>+norec
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 55481
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>nope.pichuang.com.tw. 300 IN NSEC \000.nope.pichuang.com.tw. RRSIG NSEC
+</code></pre></div>
+<p><code>+norec</code> 是直接問 Azure 的權威伺服器，不經過解析器。NSEC 是 DNSSEC 用來證明 "這個名稱真的不存在" 的紀錄。Azure 用的是 <a href="https://www.rfc-editor.org/rfc/rfc9824">RFC 9824</a> Compact Denial of Existence，白話就是每次只說 "你問的這個沒有"，不透露旁邊還有哪些名稱，避免別人把整個區域的名稱一個個掃出來。如果你的監控腳本是靠 <code>NXDOMAIN</code> 判斷 "名稱不存在"，開 DNSSEC 前要先改</p>
+<h3 id="3-ds">3. 取得 DS</h3>
+<p><strong>Portal</strong>：同一個 DNSSEC 頁面下方的 <strong>DNSSEC 委派資訊</strong> (DNSSEC delegation information)，上一張圖的表格就是。<code>DS record</code> 那一列可以整串複製，下面幾列是拆開的欄位</p>
+<p><strong>Azure CLI</strong>：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>zone<span class="w"> </span>show<span class="w"> </span>--name<span class="w"> </span>pichuang.com.tw<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'.signingKeys[] | select(.delegationSignerInfo != null) | .delegationSignerInfo'</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">[]</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="p">[</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="p">{</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="nt">"digestAlgorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">    </span><span class="nt">"digestValue"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096EE5C8694"</span><span class="p">,</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">    </span><span class="nt">"record"</span><span class="p">:</span><span class="w"> </span><span class="s2">"61232 13 2 B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096EE5C8694"</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="p">]</span>
+</code></pre></div>
+<p>這段指令是把 Azure 回的 JSON 只挑出 DS 那段。這是官方文件的指令，實際跑會多吐一個空的 <code>[]</code>，那是 ZSK 的，不用理它。有值的那一筆才是 KSK 的 DS。想乾淨一點可以改成 <code>select(.flags == 257)</code></p>
+<p><code>record</code> 的四個欄位依序是：</p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>這次的值</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key Tag</td>
+<td><code>61232</code></td>
+<td>KSK 的編號，要跟 DNSKEY <code>257</code> 那把對得上</td>
+</tr>
+<tr>
+<td>Algorithm</td>
+<td><code>13</code></td>
+<td>ECDSAP256SHA256，Azure 固定用這個</td>
+</tr>
+<tr>
+<td>Digest Type</td>
+<td><code>2</code></td>
+<td>SHA-256</td>
+</tr>
+<tr>
+<td>Digest</td>
+<td><code>B930F470...5C8694</code></td>
+<td>KSK 的雜湊，64 個十六進位字元</td>
+</tr>
+</tbody>
+</table>
+<p>上層的表單通常就是這四格。抄錯任何一格，DS 一上架就是 bogus，網域直接連不上</p>
+<h3 id="4-ds">4. 把 DS 交給上層</h3>
+<p>看你的網域掛在誰底下：</p>
+<ul>
+<li><strong>.gov.tw</strong>：到 <a href="https://rs.gsn.gov.tw/gsn/">GSN 網域名稱註冊系統</a> 的 <strong>網域名稱管理 → DNSSEC 紀錄設定</strong>，選網域按 <strong>管理</strong>，填入 DS 後送出。<a href="https://gsn.nat.gov.tw/GSNArticle/Contents?articleId=134">GSN 的說明文件</a>寫受理人員審核無誤後，一天內生效</li>
+<li><strong>一般 .tw 或其他頂級網域 (TLD)</strong>：到你的註冊商後台。<code>pichuang.com.tw</code> 就是這樣把演算法 13 的 DS 掛到 <code>com.tw</code> 的，驗證一直都正常</li>
+<li><strong>上層也在 Azure DNS</strong> (例如從 <code>pichuang.com.tw</code> 再切出子區域 <code>app.pichuang.com.tw</code>)：直接在父區域加，我的測試區域就是走這條</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>record-set<span class="w"> </span>ds<span class="w"> </span>add-record<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>--zone-name<span class="w"> </span>pichuang.com.tw<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>--record-set-name<span class="w"> </span>app<span class="w"> </span>--key-tag<span class="w"> </span><span class="m">61232</span><span class="w"> </span>--algorithm<span class="w"> </span><span class="m">13</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span>--digest<span class="w"> </span>B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096EE5C8694<span class="w"> </span>--digest-type<span class="w"> </span><span class="m">2</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">"fqdn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"app.pichuang.com.tw."</span><span class="p">,</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">"TTL"</span><span class="p">:</span><span class="w"> </span><span class="mi">3600</span><span class="p">,</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="nt">"DSRecords"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"algorithm"</span><span class="p">:</span><span class="w"> </span><span class="mi">13</span><span class="p">,</span><span class="w"> </span><span class="nt">"digest"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"algorithmType"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"value"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B930F470...5C8694"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"keyTag"</span><span class="p">:</span><span class="w"> </span><span class="mi">61232</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>ds</code> 這組指令目前會印 experimental 的警告，可以忽略。注意預設 TTL 是 <strong>3600 秒</strong>，意思是各地解析器最多會記住這筆 DS 一小時，之後要撤 DS 時就得等這麼久</p>
+<div class="admonition warning">
+<p class="admonition-title">.gov.tw 送件前要先確認的事</p>
+<p>GSN 的 DS 設定說明寫 "目前僅接受 RSA/SHA-256 簽署產生之 DS 紀錄內容 (長度 64)"，但 Azure DNS 只會產生演算法 13 的 DS，沒有選項可以改。我公開查了幾個 gov.tw 底下已經掛上 DS 的機關網域，其中有好幾個就是演算法 13，所以那句話比較像是在講摘要長度 (SHA-256 剛好 64 字元)，不過這只是我的推測</p>
+<p>送件前建議先找 GSN 的窗口確認三件事：收不收演算法 13、KSK 換鑰時 DS 要怎麼換、上線時程怎麼排。客服專線在 <a href="https://gsn.nat.gov.tw/">GSN 網站</a>首頁，一切以 GSN 的回覆為準</p>
+</div>
+<p><strong>子區域要不要另外做?</strong> 只是在父區域裡多加幾筆紀錄的話，父區域簽章就涵蓋了。另外建一個子區域再委派過去的話，父區域的簽章不會延伸過去，子區域要自己簽，再把 DS 加到父區域。我測過委派了但不放 DS 的子區域，<code>ad</code> 不會出現，也就是被當成 insecure，簽了等於沒保護</p>
+<h3 id="5">5. 驗證</h3>
+<p>DS 生效之後，先確認上層真的有你的 DS：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>pichuang.com.tw<span class="w"> </span>DS<span class="w"> </span>+short
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>61232 13 2 B930F470E95D14AA73F2AF6FDA1D5976E3D50AC2BF5AE5A6AFE44096 EE5C8694
+</code></pre></div>
+<p>四個欄位跟你送的一樣就對了 (<code>dig</code> 會把長摘要切成兩段顯示，不影響)</p>
+<p>接著看驗證結果。這邊要特別注意，<strong><code>168.95.1.1</code> 不做 DNSSEC 驗證</strong>。我拿一個刻意簽壞的網域 <code>dnssec-failed.org</code> 去問它，它照樣回答案：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>dnssec-failed.org<span class="w"> </span>A
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 2307
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+</code></pre></div>
+<p>會驗證的解析器遇到這個網域應該回 <code>SERVFAIL</code>。所以用 <code>168.95.1.1</code> 查，<strong>永遠看不到 <code>ad</code></strong>，它只能幫你確認 RRSIG 和 DS 有沒有出來。要看驗證結果，換一個會驗證的解析器，我這邊用 <code>1.1.1.1</code> 和 <code>8.8.8.8</code> 對照：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>dig<span class="w"> </span>@168.95.1.1<span class="w"> </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>dig<span class="w"> </span>@1.1.1.1<span class="w">    </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>dig<span class="w"> </span>@8.8.8.8<span class="w">    </span>www.pichuang.com.tw<span class="w"> </span>A<span class="w"> </span>+dnssec
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>;; @168.95.1.1
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>;; @1.1.1.1
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>;; @8.8.8.8
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+</code></pre></div>
+<p><strong><code>flags</code> 裡出現 <code>ad</code> 才算成功</strong>。機關內部如果用 GSN DNS，它已經在驗證了，也可以拿來對照</p>
+<p>如果不想依賴別人的解析器，用 <code>delv</code> 在自己電腦上驗。<code>delv</code> 是 BIND 附的小工具，會像解析器一樣從根區域一路驗下來：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>delv<span class="w"> </span>www.pichuang.com.tw<span class="w"> </span>A
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>; fully validated
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>www.pichuang.com.tw. 60 IN A 192.0.2.10
+</code></pre></div>
+<p>看到 <code>; fully validated</code> 就是整條信任鏈都驗過了。<code>delv</code> 會自己抓根區域的 DNSKEY，這個回應超過 1 KB，有些網路設備會把這種比較大的 DNS 封包丟掉 (我家這條就是)，結果就是一直逾時，那就換一台機器或改用上面的對照法</p>
+<p>Portal 的 DNSSEC 頁面這時狀態會變成 <strong>已簽署並建立委派</strong> (Signed and delegation established)，前面的驚嘆號變成綠色勾勾</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/portal-04-signed-delegated.png" data-desc-position="bottom"><img alt="已簽署並建立委派" src="images/azure-dns-dnssec/portal-04-signed-delegated.png"></a></p>
+<p>最後丟到 <a href="https://dnsviz.net/">DNSViz</a> 看整條鏈。到首頁輸入網域，第一次查會要你按 <strong>Analyze</strong>，跑完按 <strong>Continue</strong> 就會看到圖。下面是 <code>pichuang.com.tw</code> 實際跑出來的結果，左邊 Notices 的 RRset、DNSKEY/DS/NSEC、Delegation 三項都是 <strong>Secure</strong></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/dnsviz-pichuang-summary.png" data-desc-position="bottom"><img alt="DNSViz 對 pichuang.com.tw 的分析摘要" src="images/azure-dns-dnssec/dnsviz-pichuang-summary.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/dnsviz-pichuang-com-tw.png" data-desc-position="bottom"><img alt="DNSViz 畫出的 pichuang.com.tw 信任鏈" src="images/azure-dns-dnssec/dnsviz-pichuang-com-tw.png"></a></p>
+<p><strong>圖 3</strong>：DNSViz 畫出的 <code>pichuang.com.tw</code> 信任鏈。由上往下是根 (<code>.</code>)、<code>tw</code>、<code>com.tw</code>、<code>pichuang.com.tw</code>，每一層的 DS 都連到下一層灰底的 KSK，整張圖都是藍綠色的線，沒有紅色或黃色就是正常。根區域那把 <code>id=38696</code> 就是 2026-10 換上的新 KSK</p>
+<p>這張圖的金鑰編號跟前面 Portal 畫面不一樣，因為 <code>pichuang.com.tw</code> 真正的 DNS 不在 Azure。看的方法都一樣</p>
+<h3 id="6">6. 日常維運</h3>
+<p><strong>金鑰輪替誰負責?</strong></p>
+<ul>
+<li><strong>ZSK</strong>：Azure 定期自動換 (換鑰匙就叫輪替，Rollover)，不用動上層，也不用通知任何人</li>
+<li><strong>KSK</strong>：官方文件說一般不需要換，真的要換得開支援案件。KSK 一換，DS 就跟著變，<strong>要把新的 DS 交給上層</strong>。.gov.tw 的話記得事先跟 GSN 窗口排時間</li>
+</ul>
+<p><strong>怎麼停用?</strong> 跟開啟反過來，DS 一定先撤</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/migration-timeline.png" data-desc-position="bottom"><img alt="開啟與停用的順序" src="images/azure-dns-dnssec/migration-timeline.png"></a></p>
+<p><strong>圖 4</strong>：開啟與停用的順序。黃色那一步送出去之後，簽章出問題就會直接變成解析失敗</p>
+<ol>
+<li>請上層移除 DS (上層在 Azure 的話是 <code>az network dns record-set ds delete</code>)</li>
+<li>等上層 DS 的 TTL 過期。這次 DS 是 3600 秒，就要等一個小時</li>
+<li>Portal 的狀態回到 <strong>已簽署但未委派</strong> (Signed but not delegated) 再繼續</li>
+<li>關閉簽章：Portal 取消勾選 <strong>啟用 DNSSEC</strong>，或用 CLI</li>
+</ol>
+<p>Portal 取消勾選之後，會先跳一個確認視窗，按 <strong>確定</strong></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/portal-05-disable-confirm.png" data-desc-position="bottom"><img alt="要停用 DNS 區域的 DNSSEC 嗎" src="images/azure-dns-dnssec/portal-05-disable-confirm.png"></a></p>
+<p>接著右邊會滑出 <strong>停用 DNSSEC</strong> 的窗格，上面列的 Step 1～3 就是前面講的撤 DS、等 TTL。要把區域名稱完整打一次，<strong>Disable</strong> 按鈕才按得下去</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/portal-06-disable-blade.png" data-desc-position="bottom"><img alt="停用 DNSSEC 窗格，要輸入區域名稱" src="images/azure-dns-dnssec/portal-06-disable-blade.png"></a></p>
+<p>Portal 至少有提醒你順序，CLI 就沒有，直接一行</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>az<span class="w"> </span>network<span class="w"> </span>dns<span class="w"> </span>dnssec-config<span class="w"> </span>delete<span class="w"> </span>--resource-group<span class="w"> </span>&lt;rg&gt;<span class="w"> </span>--zone-name<span class="w"> </span>pichuang.com.tw
+</code></pre></div>
+<p>照這個順序做，我從撤 DS 到關簽章的整段過程，<code>168.95.1.1</code>、<code>1.1.1.1</code>、<code>8.8.8.8</code> 查詢都沒有中斷過</p>
+<p><strong>順序反過來會怎樣?</strong> 我也故意做了一次：DS 還掛在上層，就直接關掉簽章。Azure CLI 完全沒有擋，指令直接成功，接著三個驗證端全部 <code>SERVFAIL</code>：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>;; @1.1.1.1
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: SERVFAIL
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>; EDE: 9 (DNSKEY Missing): (no SEP matching the DS found for pichuang.com.tw.)
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>;; @8.8.8.8
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: SERVFAIL
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>; EDE: 10 (RRSIGs Missing): (For www.pichuang.com.tw/a)
+</code></pre></div>
+<p><code>EDE</code> 是 <a href="https://www.rfc-editor.org/rfc/rfc8914">RFC 8914 Extended DNS Errors</a>，解析器在 <code>SERVFAIL</code> 後面補一句為什麼失敗。代碼 9 是上層的 DS 找不到對得上的鑰匙，代碼 10 是紀錄沒有簽名。<code>SEP</code> 指的就是 KSK。救法就是趕快把 DS 撤掉，等快取過期。這也是為什麼 GSN 特別提醒 "若您的域名無導入 DNSSEC 請勿設定" DS</p>
+<p><strong>換 DNS 平台也一樣</strong>：Azure 的私鑰拿不出來，所以要走 "先撤 DS → 換 NS → 新平台重簽 → 送新 DS" 這條路，中間有一段時間是 insecure，但不會斷線</p>
+<h3 id="_3">常見錯誤與排除</h3>
+<table>
+<thead>
+<tr>
+<th>看到什麼</th>
+<th>可能原因</th>
+<th>怎麼處理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>驗證型解析器回 <code>SERVFAIL</code>，加 <code>+cd</code> (叫解析器先別驗) 再查就有答案</td>
+<td>DNSSEC 驗不過 (DS 抄錯、DS 還在但簽章關了)</td>
+<td><code>dig +cd</code> 確認後，丟 DNSViz 看哪一段變紅；先撤錯的 DS</td>
+</tr>
+<tr>
+<td>EDE 9 DNSKEY Missing</td>
+<td>上層 DS 對不到任何 DNSKEY</td>
+<td>核對 Key Tag 和摘要，確認抄的是 <code>257</code> 那把</td>
+</tr>
+<tr>
+<td>EDE 10 RRSIGs Missing</td>
+<td>區域沒簽章，但上層還有 DS</td>
+<td>重新開啟簽章，或撤掉 DS</td>
+</tr>
+<tr>
+<td>一直沒有 <code>ad</code></td>
+<td>用了不驗證的解析器，或上層還沒有 DS</td>
+<td>換 <code>1.1.1.1</code>／<code>8.8.8.8</code>／GSN DNS 查；<code>dig DS</code> 確認上層</td>
+</tr>
+<tr>
+<td>Portal 一直顯示 not delegated</td>
+<td>DS 還沒生效，或網路擋了委派檢查</td>
+<td>用 <code>dig DS</code> 確認，或改用 <a href="https://aka.ms/DNSSECdebugger">DNSSEC debugger</a></td>
+</tr>
+<tr>
+<td>監控說名稱存在，但其實沒有</td>
+<td>簽章後不存在的名稱回 <code>NOERROR</code> 加 NSEC</td>
+<td>監控改看 ANSWER 是否為空，不要只看 <code>NXDOMAIN</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>SERVFAIL</code> 的定義見 <a href="https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-6">IANA DNS RCODE 註冊表</a> (RCODE 2)</p>
+<h2 id="_4">解析端：你的使用者有被保護嗎?</h2>
+<p>前面都是 <strong>權威端</strong>，也就是把你自己的網域簽好，讓別人可以驗。使用者有沒有被保護，要看他們用的解析器有沒有驗證：</p>
+<ul>
+<li><strong>Azure VNet 預設的 <code>168.63.129.16</code> 不驗證</strong>。我從 VNet 裡的 VM 問 <code>dnssec-failed.org</code>，它照樣回答案。Azure Firewall 的 DNS Proxy 也一樣。官方文件也寫了預設解析器不做 DNSSEC 驗證</li>
+<li><strong>Azure DNS Private Resolver</strong> 官方文件沒有提到 DNSSEC 驗證，它的查詢最後也是交給 Azure DNS，我猜一樣不驗證，這點還沒測到</li>
+<li>要在 Azure 裡驗證，就得自己架一台會驗證的解析器，VNet 的 DNS 指向它，Private DNS zone (只在 VNet 內看得到的私有區域) 相關的查詢再轉回 <code>168.63.129.16</code></li>
+<li>自己架驗證型解析器的話，記得根區域在 2026-10-11 已經 <a href="https://www.icann.org/resources/pages/ksk-rollover">換成新的 KSK</a> (Key Tag 38696)，舊的 KSK-2017 預計 2027-01-11 撤銷，解析器內建的信任錨要確認已經換成新的</li>
+</ul>
+<h2 id="azure-taiwan-north">順便聊一下 Azure Taiwan North</h2>
+<p>台灣區域開了，DNS 是不是也可以放台灣? 先講 Taiwan North 的近況，再回到 DNS。</p>
+<ul>
+<li><strong>2026-12-08 正式 GA</strong>：微軟在 <a href="https://news.microsoft.com/source/asia/2026/12/08/general-availability-of-taiwan-north-cloud-region/">GA 公告</a> 說，從當天開始所有客戶都可以在 Azure Portal 選 <code>Taiwan North</code> 這個區域</li>
+<li><strong>位置與可用性區域</strong>：<a href="https://learn.microsoft.com/azure/reliability/regions-list">區域清單</a> 寫實體位置在台北，有 3 個可用性區域 (Availability Zones)</li>
+<li><strong>配對區域是 Taiwan Northwest</strong>：清單上標的是存取受限 (restricted access)，白話就是一般客戶不能直接開資源，主要留給特定情境像是異地備援用</li>
+<li><strong>資料落地</strong>：公告說這個區域可以幫機關和企業符合資料要留在台灣的要求</li>
+<li>公告沒有列出開站時有哪些服務，要用的服務請自己到 <a href="https://azure.microsoft.com/explore/global-infrastructure/products-by-region/">Products by region</a> 查 Taiwan North 有沒有</li>
+<li>2027-01-20 微軟預計在台北辦 <a href="https://frontiertour.microsoft.com/flow/microsoft/taipei27/citylanding/page/cityhome">Microsoft Frontier Tour</a>，Taiwan North 會是重頭戲之一，有興趣可以先卡位</li>
+</ul>
+<p>回到 DNS。<strong>Azure DNS 公用區域沒有區域之分</strong>，官方的 <a href="https://learn.microsoft.com/azure/reliability/regions-nonregional-services">非區域服務清單</a> 把它列成全球服務，名稱伺服器用 Anycast 分散在全球，查詢會被帶到最近的節點。所以資源群組可以開在 Taiwan North，但區域本身的位置永遠是 <code>global</code>，<code>az network dns zone create</code> 回來的 <code>location</code> 就是 <code>global</code>。</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-dnssec/anycast.png" data-desc-position="bottom"><img alt="Anycast 示意" src="images/azure-dns-dnssec/anycast.png"></a></p>
+<p><strong>圖 5</strong>：Anycast 三步驟。多個節點宣告同一個名稱伺服器 IP，台灣來的查詢由路由送到最近的節點；那個節點掛了，查詢自動改走下一個，解析器完全不用動。節點只是示意，不代表 Azure DNS 實際的機房分布</p>
+<p>這對 DNSSEC 沒有影響，簽章、DS、驗證的流程跟前面完全一樣。要注意的是 Azure Policy 如果限制只能用 <code>taiwannorth</code>，記得把 <code>global</code> 也放進允許清單，不然連 DNS 區域都建不起來。</p>
+<h2 id="_5">文後廢言</h2>
+<p>這次測下來最有感的是錯誤順序那一段，Azure 完全不會擋你，指令一下去就斷。DNSSEC 做好了沒人會發現，做錯了整個網路都會發現 XD 先簽、再驗、最後才送 DS，撤的時候反過來</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://gsn.nat.gov.tw/GSNArticle/Contents?articleId=134">GSN 政府網際服務網 DNSSEC 專區</a></li>
+<li><a href="https://gsn.nat.gov.tw/GSNNews/NewsContents/198a27ad0ee000009047">GSN DNS 開啟 DNSSEC 驗證公告</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dnssec">DNSSEC overview - Azure DNS</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dnssec-how-to">How to sign your Azure Public DNS zone with DNSSEC</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dnssec-unsign">How to unsign your Azure Public DNS zone</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-protect-zones-recordsets">How to protect DNS zones and records</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-faq">Azure DNS FAQ</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9364">RFC 9364: DNS Security Extensions (DNSSEC)</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9824">RFC 9824: Compact Denial of Existence in DNSSEC</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8914">RFC 8914: Extended DNS Errors</a></li>
+<li><a href="https://www.icann.org/resources/pages/ksk-rollover">ICANN: Root Zone KSK Rollover</a></li>
+<li><a href="https://news.microsoft.com/source/asia/2026/12/08/general-availability-of-taiwan-north-cloud-region/">General Availability of Taiwan North Cloud Region</a></li>
+<li><a href="https://frontiertour.microsoft.com/flow/microsoft/taipei27/citylanding/page/cityhome">Microsoft Frontier Tour Taipei</a></li>
+<li><a href="https://learn.microsoft.com/azure/reliability/regions-list">List of Azure regions</a></li>
+<li><a href="https://learn.microsoft.com/azure/reliability/regions-nonregional-services">Azure nonregional services</a></li>
+</ul>
+        
+
+
+
+
+
+
+  
+  
+
+
+        
+  
+
+
+  
+
+
+        
+  <h2 id="__comments">Comments</h2>
+    <script src="https://giscus.app/client.js" data-repo="pichuang/pichuang.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnk3NzkzNTgwNw==" data-category="General" data-category-id="DIC_kwDOBKU0v84CT0Z2" data-mapping="title" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="light" data-lang="zh-TW" crossorigin="anonymous" async="">
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme)
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+    
+      <div class="md-sidebar md-sidebar--secondary book-toc" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            
+
+<nav class="md-nav md-nav--secondary" aria-label="本章內容">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      本章內容
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-dnssec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why: DNSSEC 在保護什麼
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        名詞先對齊
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        實作前的環境
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="實作前的環境">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0. 前置檢查
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#1-dnssec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 開啟 DNSSEC 簽章
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 自我檢查
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-ds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 取得 DS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-ds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 把 DS 交給上層
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 驗證
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 日常維運
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常見錯誤與排除
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        解析端：你的使用者有被保護嗎?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#azure-taiwan-north" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        順便聊一下 Azure Taiwan North
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        文後廢言
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+          </div>
+        </div>
+      </div>
+    
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+    </div>
+  
+  
+  
+    
+
+
+
+
+
+<div id="analytics-preferences" lang="zh-TW">
+  <div class="analytics-preferences-actions">
+    <a href="privacy.html">隱私說明</a>
+    <button type="button" aria-haspopup="dialog" aria-controls="analytics-preferences-dialog" hidden="">分析偏好</button>
+  </div>
+  <div id="analytics-preferences-notice" role="status"></div>
+  <dialog id="analytics-preferences-dialog" class="md-typeset" aria-labelledby="analytics-preferences-title" aria-describedby="analytics-preferences-description analytics-preferences-status">
+    <h2 id="analytics-preferences-title">分析偏好</h2>
+    <p id="analytics-preferences-description">本站使用 Google Analytics 統計瀏覽情形。對於歐洲經濟區（EEA，包含歐盟）、英國和瑞士的訪客，本站預設不寫入分析 Cookie。</p>
+    <p id="analytics-preferences-status">目前狀態：使用地區預設值</p>
+    <form method="dialog" class="analytics-preferences-actions">
+      <button type="submit" value="" autofocus="">關閉</button>
+      <button type="submit" value="denied">不允許統計</button>
+      <button type="submit" value="granted">允許統計</button>
+    </form>
+    <a href="privacy.html">隱私說明</a>
+  </dialog>
+</div>
+<script>
+  (() => {
+    const consent = window.blogAnalyticsConsent;
+    const controls = document.getElementById("analytics-preferences");
+    const trigger = controls.querySelector("button");
+    const dialog = controls.querySelector("dialog");
+    const status = document.getElementById("analytics-preferences-status");
+    const notice = document.getElementById("analytics-preferences-notice");
+    // Instant navigation replaces the footer but not the root element.
+    document.documentElement.lang = "zh-Hant";
+    if (!consent || typeof dialog.showModal !== "function") return;
+
+    const messages = {"default": "\u76ee\u524d\u72c0\u614b\uff1a\u4f7f\u7528\u5730\u5340\u9810\u8a2d\u503c", "denied": "\u76ee\u524d\u72c0\u614b\uff1a\u4e0d\u5141\u8a31\u7d71\u8a08", "granted": "\u76ee\u524d\u72c0\u614b\uff1a\u5141\u8a31\u7d71\u8a08"};
+    trigger.addEventListener("click", () => {
+      status.textContent = messages[consent.preference || "default"];
+      // Some browsers do not focus buttons on pointer activation.
+      trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      if (choice === "granted" || choice === "denied") {
+        notice.textContent = consent.setPreference(choice) ? "" : "\u700f\u89bd\u5668\u672a\u80fd\u5132\u5b58\u4f60\u7684\u504f\u597d\u3002\u9019\u6b21\u9078\u64c7\u53ea\u6703\u5957\u7528\u5728\u76ee\u524d\u9801\u9762\u3002";
+      }
+    });
+    dialog.querySelector("a").addEventListener("click", () => dialog.close());
+    trigger.hidden = false;
+  })();
+</script>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/pichuang" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/phil-huang-09b09895" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8c0-14.3 5.7-27.9 15.8-38S39.6 0 53.8 0s27.9 5.7 38 15.8 15.8 23.8 15.8 38c0 29.7-24.1 54.3-53.8 54.3M447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.youtube.com/@pichuang-tw" target="_blank" rel="noopener" title="www.youtube.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://blog.pichuang.com.tw/slides" target="_blank" rel="noopener" title="Slides" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112m-16 432V352c0-8.8 7.2-16 16-16s16 7.2 16 16v160c0 17.7 14.3 32 32 32s32-14.3 32-32V176h128c17.7 0 32-14.3 32-32s-14.3-32-32-32h-16V64h192v192H384v-32h-64v48c0 26.5 21.5 48 48 48h224c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48H368c-26.5 0-48 21.5-48 48v64H197.3c-45.6 0-88.5 21.6-115.6 58.2l-67.4 90.7c-10.5 14.2-7.6 34.2 6.6 44.8s34.2 7.6 44.8-6.6l46.3-62.4V512c0 17.7 14.3 32 32 32s32-14.3 32-32"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["announce.dismiss", "content.code.copy", "content.code.annotate", "navigation.instant", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.path", "navigation.sections", "navigation.indexes", "navigation.expand", "navigation.prune", "navigation.top", "toc.follow", "toc.integrate", "search.suggest", "search.highlight", "header.autohide"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="assets/javascripts/table-code-wrap.js"></script>
+      
+        <script src="assets/javascripts/bandwidth-calculator.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

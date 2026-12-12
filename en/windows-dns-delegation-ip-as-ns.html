@@ -1,0 +1,2497 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+  
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Windows DNS accepts an IP address in a delegation's name server field and stores it as a DNS name. I used Wireshark to see why lookups worked on the parent server but returned SERVFAIL on other resolvers.">
+      
+      
+        <meta name="author" content="pichuang@cloudnative.tw (Phil Huang)">
+      
+      
+        <link rel="canonical" href="https://blog.pichuang.com.tw/en/windows-dns-delegation-ip-as-ns.html">
+      
+      
+        <link rel="prev" href="azure-ai-foundry-public-access-connectivity-and-function-testing.html">
+      
+      
+        <link rel="next" href="azure-dns-dnssec.html">
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="../feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="../feed_rss_updated.xml">
+      
+      <link rel="icon" href="../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+  <meta name="color-scheme" content="light dark">
+    
+    
+    
+    
+    
+    
+      
+    
+    
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+    <meta property="og:title" content="Windows Server DNS Delegation: What Happens If You Put an IP Address as the Name Server?">
+    <meta property="og:description" content="Windows DNS accepts an IP address in a delegation's name server field and stores it as a DNS name. I used Wireshark to see why lookups worked on the parent server but returned SERVFAIL on other resolvers.">
+    <meta property="og:url" content="https://blog.pichuang.com.tw/en/windows-dns-delegation-ip-as-ns.html">
+    <meta property="og:image" content="https://blog.pichuang.com.tw/assets/images/og-dns-delegation-ip-en.png">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Windows Server DNS Delegation: What Happens If You Put an IP Address as the Name Server?">
+    <meta name="twitter:description" content="Windows DNS accepts an IP address in a delegation's name server field and stores it as a DNS name. I used Wireshark to see why lookups worked on the parent server but returned SERVFAIL on other resolvers.">
+    <meta name="twitter:image" content="https://blog.pichuang.com.tw/assets/images/og-dns-delegation-ip-en.png">
+      
+      
+      <link rel="alternate" hreflang="en" href="https://blog.pichuang.com.tw/en/windows-dns-delegation-ip-as-ns.html">
+      <link rel="alternate" hreflang="zh-Hant" href="https://blog.pichuang.com.tw/20261211-windows-dns-delegation-ip-as-ns.html">
+      
+      
+      
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "author": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "dateModified": "2026-12-11T00:00:00+08:00", "datePublished": "2026-12-11T00:00:00+08:00", "description": "Windows DNS accepts an IP address in a delegation\u0027s name server field and stores it as a DNS name. I used Wireshark to see why lookups worked on the parent server but returned SERVFAIL on other resolvers.", "headline": "Windows Server DNS Delegation: What Happens If You Put an IP Address as the Name Server?", "image": "https://blog.pichuang.com.tw/assets/images/og-dns-delegation-ip-en.png", "inLanguage": "en", "mainEntityOfPage": "https://blog.pichuang.com.tw/en/windows-dns-delegation-ip-as-ns.html", "publisher": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "url": "https://blog.pichuang.com.tw/en/windows-dns-delegation-ip-as-ns.html"}</script>
+  
+
+    
+      
+        <title>Windows Server DNS Delegation: What Happens If You Put an IP Address as the Name Server? - 魂系架構 Phil's Workspace</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/extra.css?v=20261212c">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+  
+    <script id="analytics-consent">
+        (() => {
+    const storageKey = "slides-analytics-consent";
+    const restrictedRegions = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "IS", "LI", "NO", "GB", "CH",
+    ];
+    const deniedAds = {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ...deniedAds,
+      region: restrictedRegions,
+    });
+    gtag("consent", "default", {
+      analytics_storage: "granted",
+      ...deniedAds,
+    });
+
+    // content_group goes in each page's gtag config call (GA4 ignores it in set()):
+    // the blog in overrides/partials/integrations/analytics/google.html,
+    // the subnet calculator in azure-subnets.html, slides in /slides/.
+
+    function readPreference() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved === "granted" || saved === "denied" ? saved : null;
+      } catch (error) {
+        console.warn("Could not read the analytics preference.", error);
+        return null;
+      }
+    }
+
+    function updateConsent(choice) {
+      gtag("consent", "update", { analytics_storage: choice, ...deniedAds });
+    }
+
+    window.blogAnalyticsConsent = {
+      preference: readPreference(),
+      setPreference(choice) {
+        this.preference = choice;
+        updateConsent(choice);
+        try {
+          localStorage.setItem(storageKey, choice);
+          return true;
+        } catch (error) {
+          console.warn("Could not save the analytics preference.", error);
+          return false;
+        }
+      },
+    };
+    if (window.blogAnalyticsConsent.preference !== null)
+      updateConsent(window.blogAnalyticsConsent.preference);
+  })();
+    </script>
+  
+  
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8MQRY98QB2",{content_group:"blog"}),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8MQRY98QB2",{page_path:t.pathname,content_group:"blog"})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+
+    
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#windows-server-dns-delegation-what-happens-if-you-put-an-ip-address-as-the-name-server" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="魂系架構 Phil's Workspace" class="md-header__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="../assets/images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            魂系架構 Phil's Workspace
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Windows Server DNS Delegation: What Happens If You Put an IP Address as the Name Server?
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為淺色" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切換為淺色" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為深色" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換為深色" for="__palette_2" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="跟隨系統設定" type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="跟隨系統設定" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../wiki/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Wiki
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../azure-subnets.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Azure Visual Subnet Calculator
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../about.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  English
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden="">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="魂系架構 Phil's Workspace" class="md-nav__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="../assets/images/logo.svg" alt="logo">
+
+    </a>
+    魂系架構 Phil's Workspace
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../wiki/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wiki
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../azure-subnets.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Azure Visual Subnet Calculator
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../about.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked="">
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    English
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="about.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About the site
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_3">
+        
+          
+          <label class="md-nav__link" for="__nav_5_3" id="__nav_5_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2026.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2025.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2025
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_4">
+        
+          
+          <label class="md-nav__link" for="__nav_5_4" id="__nav_5_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="azure.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    azure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="container.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    container
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="copilot.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    copilot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="linux.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="networking.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sre.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sre
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5_5" id="__nav_5_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authors
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Authors
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="author/url.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phil Huang
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="index.html" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+                  <span class="md-ellipsis">Back to index</span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="https://avatars.githubusercontent.com/u/5253671" alt="Phil Huang">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://blog.pichuang.com.tw">Phil Huang</a>
+                        
+                      </strong>
+                      <br>
+                      Microsoft Senior Cloud Solution Architect | CNCF Ambassador
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">Metadata</span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"></path></svg>
+                        <time datetime="2026-12-11 00:00:00+08:00" class="md-ellipsis">2026-12-11</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"></path></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="networking.html">networking</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+        
+        
+  
+
+
+  <nav class="md-tags">
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:wireshark" class="md-tag">wireshark</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:windows-server" class="md-tag">windows server</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:dns" class="md-tag">dns</a>
+      
+    
+  </nav>
+
+        
+  
+  
+
+        <div class="book-chapter">2026</div>
+        
+        <h1 id="windows-server-dns-delegation-what-happens-if-you-put-an-ip-address-as-the-name-server">Windows Server DNS Delegation: What Happens If You Put an IP Address as the Name Server?</h1>
+<p>When you set up zone delegation in Windows Server DNS, can you put an IP address in the name server field instead of an FQDN?</p>
+<p>Windows <strong>lets you do it</strong> without an error, and lookups work on the DNS server that hosts the parent zone. Ask a different recursive resolver and you get <code>SERVFAIL</code>. I tried this in two labs and on a real public domain, then used Wireshark to see what happened on the wire.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws01-win-resolver-referral.jpg" data-desc-position="bottom"><img alt="Referral packet with an IP address as the NS target" src="/images/dns-delegation-ip/ws01-win-resolver-referral.jpg"></a></p>
+<p><strong>Figure 1</strong>: A Windows recursive resolver asks the parent server for <code>www.sub2.contoso.com</code>. In the referral, the Authority section lists <code>10.251.0.5</code> as the NS target, and the Additional section includes an A record with the same name.</p>
+<!--more-->
+
+<p>中文版: <a href="/20261211-windows-dns-delegation-ip-as-ns.html">Windows Server DNS 委派: 名稱伺服器直接填 IP 會怎樣?</a></p>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li>Windows DNS accepts an IP address as an NS target in the GUI, PowerShell, and <code>dnscmd</code>. It stores the value as the <strong>hostname</strong> <code>10.251.0.5.</code></li>
+<li>The parent server can resolve the name itself, so everything looks fine if you only test there</li>
+<li>The other recursive resolvers I tested all returned <code>SERVFAIL</code>: Windows, Unbound, 8.8.8.8, and 1.1.1.1</li>
+<li>BIND and Azure DNS also accept the record as parent servers, and lookups still fail</li>
+<li>Use an FQDN for the delegation and add the glue. If all you have is an IP address, create an A record for it first</li>
+<li>There's a one-liner near the end to check whether any of your zones are affected</li>
+</ul>
+<h2 id="test-setup">Test setup</h2>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/test-env.svg" data-desc-position="bottom"><img alt="DNS delegation test setup" src="/images/dns-delegation-ip/test-env.svg"></a></p>
+</div>
+<p><strong>Figure 2</strong>: Lab A has a Windows parent zone and Windows and Unbound resolvers. Lab B has two parent zones, one AD-integrated and one on BIND, plus a secondary server. The bottom shows Azure DNS as the parent with public resolvers. Each setup labels the parent domain and the subdomains it delegates.</p>
+<p>I split the tests into three setups. The addresses in the screenshots are from private lab networks. Each setup has a parent domain, which holds the delegation's NS records, and the subdomains it delegates.</p>
+<table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>Parent domain</th>
+<th>Child domains</th>
+<th>Recursive resolvers</th>
+<th>What I checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lab A</td>
+<td>Windows Server 2025 DNS (<code>contoso.com</code>)</td>
+<td><code>sub</code> through <code>sub4.contoso.com</code>, hosted on another Windows DNS server</td>
+<td>Windows recursive resolver, Unbound 1.19.2</td>
+<td>What Windows stores and how resolvers handle it</td>
+</tr>
+<tr>
+<td>Lab B</td>
+<td>AD-integrated zone (DC1, DC2, <code>contoso.com</code>), BIND 9.18 (<code>fabrikam.com</code>)</td>
+<td><code>sub</code> and <code>sub2.contoso.com</code>, plus <code>sub2</code> and <code>subok.fabrikam.com</code>, all hosted on the same Windows DNS server</td>
+<td>DCs, secondary server</td>
+<td>AD replication, zone transfers, and BIND as the parent</td>
+</tr>
+<tr>
+<td>Internet</td>
+<td>Azure DNS (my public domain)</td>
+<td><code>ipns-lab</code> and <code>fqdnns-lab</code>, also hosted on Azure DNS</td>
+<td>8.8.8.8, 1.1.1.1</td>
+<td>How public resolvers handle it</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>I first tried <code>corp.example</code> as the test domain. Windows DNS refused to create it and returned <code>ERROR_INVALID_NAME</code> (123), so I switched to <code>contoso.com</code>. That's a real public domain, and later in the test the recursive resolver did look it up on the internet.</p>
+</div>
+<p>Lab A used these four delegations. <code>sub</code> and <code>sub4</code> were the controls.</p>
+<table>
+<thead>
+<tr>
+<th>Child zone</th>
+<th>How I configured it</th>
+<th>NS target stored in the parent zone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sub</code></td>
+<td><code>-NameServer ns1.sub.contoso.com -IPAddress 10.251.0.5</code></td>
+<td><code>ns1.sub.contoso.com.</code></td>
+</tr>
+<tr>
+<td><code>sub2</code></td>
+<td><code>-NameServer 10.251.0.5 -IPAddress 10.251.0.5</code></td>
+<td><code>10.251.0.5.</code></td>
+</tr>
+<tr>
+<td><code>sub3</code></td>
+<td><code>dnscmd /RecordAdd contoso.com sub3 NS 10.251.0.5.</code></td>
+<td><code>10.251.0.5.</code></td>
+</tr>
+<tr>
+<td><code>sub4</code></td>
+<td>Create <code>ns-sub4</code> A 10.251.0.5, then delegate to <code>ns-sub4.contoso.com</code></td>
+<td><code>ns-sub4.contoso.com.</code></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><span class="filename">sub2: Entering an IP address as the name server</span><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">Add-DnsServerZoneDelegation</span> <span class="n">-Name</span> <span class="s2">"contoso.com"</span> <span class="n">-ChildZoneName</span> <span class="s2">"sub2"</span> <span class="p">`</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  <span class="n">-NameServer</span> <span class="s2">"10.251.0.5"</span> <span class="n">-IPAddress</span> <span class="n">10</span><span class="p">.</span><span class="n">251</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">5</span>
+</code></pre></div>
+<p>PowerShell and <code>dnscmd</code> both accepted it without a warning.</p>
+<h2 id="what-the-parent-zone-actually-stores">What the parent zone actually stores</h2>
+<p>I started with <code>Get-DnsServerResourceRecord</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>HostName RecordType Data
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>-------- ---------- ----
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>sub      NS         ns1.sub.contoso.com.
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>ns1.sub  A          10.251.0.5
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>sub2     NS         10.251.0.5.
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>sub3     NS         10.251.0.5.
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>sub4     NS         ns-sub4.contoso.com.
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>ns-sub4  A          10.251.0.5
+</code></pre></div>
+<p>Nothing jumps out here. Then I opened the zone file at <code>%windir%\System32\dns\contoso.com.dns</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>sub2                    NS  10.251.0.5.
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="hll">10.251.0.5.             A   10.251.0.5
+</span><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>sub3                    NS  10.251.0.5.
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="hll">10.251.0.5.             A   10.251.0.5
+</span></code></pre></div>
+<p>Windows treats <code>10.251.0.5.</code> as a <strong>domain name</strong> with four labels: <code>10</code>, <code>251</code>, <code>0</code>, and <code>5</code>. Its TLD is <code>5</code>. Windows also creates an A record for that name and stores it as glue.</p>
+<p>That record is outside <code>contoso.com</code>, which makes it out-of-zone data. <code>Get-DnsServerResourceRecord</code> doesn't list it, and DNS Manager doesn't show it. You can see it in the zone file.</p>
+<h2 id="lookup-results">Lookup results</h2>
+<table>
+<thead>
+<tr>
+<th>Recursive resolver</th>
+<th><code>www.sub</code></th>
+<th><code>www.sub2</code></th>
+<th><code>www.sub3</code></th>
+<th><code>www.sub4</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Parent server itself</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Windows recursive resolver</td>
+<td>✅</td>
+<td>⛔ SERVFAIL</td>
+<td>⛔ SERVFAIL</td>
+<td>✅ (4081 ms)</td>
+</tr>
+<tr>
+<td>Unbound</td>
+<td>✅</td>
+<td>⛔ SERVFAIL</td>
+<td>⛔ SERVFAIL</td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
+<p>The parent server resolves the name because it can use the out-of-zone A record from its own zone file. In practice, <strong>testing on the parent server alone won't catch the problem</strong>. It shows up when a DNS server from another domain or site tries the same lookup.</p>
+<p>The <code>www.sub4</code> lookup took a little over four seconds on the Windows recursive resolver. It looked up <code>ns-sub4.contoso.com</code> on the internet first and fell back to the glue in the referral when that lookup failed. That's a side effect of using <code>contoso.com</code>, a real domain. I wouldn't expect that delay with an internal domain you own (I did not test this separately).</p>
+<h2 id="what-wireshark-shows">What Wireshark shows</h2>
+<p>The left side shows the lookup with an FQDN. The right side shows what happens with an IP address.</p>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/query-flow.svg" data-desc-position="bottom"><img alt="DNS lookup flow with an FQDN and with an IP address as the NS target" src="/images/dns-delegation-ip/query-flow.svg"></a></p>
+</div>
+<p><strong>Figure 3</strong>: On the left, the delegation uses an FQDN. The resolver uses the glue to query the child server directly. On the right, the delegation uses an IP address. The resolver discards the glue, queries a root server, and eventually returns SERVFAIL.</p>
+<p>I captured traffic on the recursive resolvers using the built-in <code>pktmon</code> on Windows and <code>tcpdump</code> on Ubuntu. I captured UDP port 53, then opened the captures in Wireshark with <code>dns</code> as the display filter.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p><code>pktmon</code> and <code>tcpdump -i any</code> often capture the same packet twice. Run <code>editcap -D 5 in.pcapng out.pcapng</code> before opening the capture to remove duplicates.</p>
+</div>
+<h3 id="1-the-referral-from-the-parent-sub2">1. The referral from the parent (sub2)</h3>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws01-win-resolver-referral.jpg" data-desc-position="bottom"><img alt="Referral received by the Windows recursive resolver" src="/images/dns-delegation-ip/ws01-win-resolver-referral.jpg"></a></p>
+<p><strong>Figure 4</strong>: The parent server's referral for sub2. <code>Data length: 12</code> is the clue: the NS field carries a domain name on the wire. An IPv4 address would take 4 bytes.</p>
+<p>The recursive resolver asks the parent server for <code>www.sub2.contoso.com</code> and gets a referral. Two sections matter here.</p>
+<ul>
+<li>Authority section: <code>sub2.contoso.com NS 10.251.0.5</code>. Wireshark displays it as <code>Name Server: 10.251.0.5</code>. Check <code>Data length: 12</code>: an IPv4 address is only 4 bytes, so what's on the wire here is a <strong>domain name</strong></li>
+<li>Additional section: an A record named <code>10.251.0.5</code> with the address 10.251.0.5. It's the record from the zone file</li>
+</ul>
+<h3 id="2-the-resolver-discards-the-glue-and-asks-a-root-server">2. The resolver discards the glue and asks a root server</h3>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws02-win-resolver-root-nxdomain.jpg" data-desc-position="bottom"><img alt="Root server returns NXDOMAIN" src="/images/dns-delegation-ip/ws02-win-resolver-root-nxdomain.jpg"></a></p>
+<p><strong>Figure 5</strong>: The Windows recursive resolver asks a root server about <code>10.251.0.5</code> as a name. The root server responds with <code>No such name</code> (NXDOMAIN), and the SOA is <code>a.root-servers.net</code>.</p>
+<p>The resolver <strong>ignores</strong> the A record in the Additional section and sends <code>A 10.251.0.5</code> to a root server. The root server returns <code>No such name</code> with an SOA of <code>a.root-servers.net</code> because the root zone has no <code>5</code> TLD. The resolver then returns <code>SERVFAIL</code> to the client.</p>
+<p>Why discard it? <code>10.251.0.5.</code> is outside <code>sub2.contoso.com</code>, so the record is out-of-bailiwick. To prevent cache poisoning, the resolver won't trust the parent's address for a name outside its authority. It has to look up that name itself. <a href="https://www.rfc-editor.org/rfc/rfc9471">RFC 9471</a> describes two types of glue, in-domain and sibling. This out-of-zone A record falls outside both.</p>
+<h3 id="3-unbound-only-asks-for-5">3. Unbound only asks for <code>5</code></h3>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws03-unbound-qname-5.jpg" data-desc-position="bottom"><img alt="Unbound queries A 5" src="/images/dns-delegation-ip/ws03-unbound-qname-5.jpg"></a></p>
+<p><strong>Figure 6</strong>: With QNAME Minimisation enabled, Unbound sends only <code>A 5</code> to a root server, which returns NXDOMAIN. I captured the packets on the Unbound host with <code>tcpdump</code>.</p>
+<p>Unbound enables QNAME Minimisation by default, so it only sends the last label to the root server. The query is <code>A 5</code>. Both root servers returned NXDOMAIN, and Unbound returned <code>SERVFAIL</code>.</p>
+<p>The capture also shows that <strong>information about an internal IP address made it onto the internet</strong>. Windows sent the full <code>10.251.0.5</code>, and Unbound sent <code>5</code>. Both queries exposed information about the internal address.</p>
+<h3 id="4-control-delegate-to-an-fqdn">4. Control: delegate to an FQDN</h3>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws04-win-resolver-fqdn-ok.jpg" data-desc-position="bottom"><img alt="Referral for a delegation that uses an FQDN" src="/images/dns-delegation-ip/ws04-win-resolver-fqdn-ok.jpg"></a></p>
+<p><strong>Figure 7</strong>: The referral for the sub control. The NS target is <code>ns1.sub.contoso.com</code>, and the glue in the Additional section belongs to the child zone. The resolver uses it and gets an answer.</p>
+<p>Here's what the referral looks like with an FQDN.</p>
+<ul>
+<li>Authority: <code>sub.contoso.com NS ns1.sub.contoso.com</code></li>
+<li>Additional: <code>ns1.sub.contoso.com A 10.251.0.5</code>. The name is under <code>sub.contoso.com</code>, so this is in-bailiwick glue</li>
+</ul>
+<p>The resolver uses the glue to query 10.251.0.5 directly and gets <code>www.sub.contoso.com A 10.251.0.100</code>. The whole exchange takes four packets and sends no queries to the internet.</p>
+<h2 id="what-changes-with-a-different-parent-or-resolver">What changes with a different parent or resolver?</h2>
+<h3 id="case-a-azure-dns-as-the-parent-with-public-resolvers">Case A: Azure DNS as the parent, with public resolvers</h3>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/seq-case-a-azuredns-public.svg" data-desc-position="bottom"><img alt="Case A lookup flow" src="/images/dns-delegation-ip/seq-case-a-azuredns-public.svg"></a></p>
+</div>
+<p><strong>Figure 8</strong>: In Case A, the public resolver receives a referral with no glue and has to look up <code>13.107.236.4.</code> as a name. That lookup fails, and the resolver returns SERVFAIL with EDE 22. The Azure DNS child zone never gets a query. The gray dashed lines show steps inside the public resolver. I couldn't see those packets, so those steps are an inference.</p>
+<p>I tested this on my own public domain in Azure DNS. I created two child zones. For <code>ipns-lab</code>, I put the child name server's IP address in the NS record. For <code>fqdnns-lab</code>, I used the FQDN.</p>
+<p>Azure DNS <strong>accepts</strong> it too. <code>az network dns record-set ns add-record -d 13.107.236.4</code> succeeded and stored <code>"nsdname": "13.107.236.4"</code>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws05-azuredns-referral-no-glue.jpg" data-desc-position="bottom"><img alt="Referral from Azure DNS" src="/images/dns-delegation-ip/ws05-azuredns-referral-no-glue.jpg"></a></p>
+<p><strong>Figure 9</strong>: The Azure DNS parent zone's referral for <code>ipns-lab</code>. The NS target is a name that looks like an IP address. The Additional section contains only OPT, with no glue. I captured this packet on my Mac with <code>tshark</code>.</p>
+<p>Azure DNS sends less than Windows does. The Additional section contains only OPT, <strong>without even the out-of-zone A record</strong>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws06-public-resolver-ede22.jpg" data-desc-position="bottom"><img alt="8.8.8.8 returns SERVFAIL with EDE 22" src="/images/dns-delegation-ip/ws06-public-resolver-ede22.jpg"></a></p>
+<p><strong>Figure 10</strong>: 8.8.8.8 returns SERVFAIL for <code>www.ipns-lab</code>. The OPT record contains an Extended DNS Error with Info Code 22 (No Reachable Authority). The Extra Text identifies the failing delegation.</p>
+<p>8.8.8.8 and 1.1.1.1 both returned <code>SERVFAIL</code> with an Extended DNS Error (EDE). Info Code 22 is <code>No Reachable Authority</code>. The Extra Text points straight to the failing delegation: <code>At delegation ipns-lab.scarecrow.tw</code>. Both resolvers returned <code>192.0.2.10</code> for the <code>fqdnns-lab</code> control.</p>
+<h3 id="case-b-bind-as-the-parent">Case B: BIND as the parent</h3>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/seq-case-b-bind.svg" data-desc-position="bottom"><img alt="Case B lookup flow" src="/images/dns-delegation-ip/seq-case-b-bind.svg"></a></p>
+</div>
+<p><strong>Figure 11</strong>: In Case B, BIND returns a referral without glue. The Windows recursive resolver sends <code>A 10.252.0.6</code> to its upstream forwarder, gets NXDOMAIN from the root, and returns SERVFAIL. The child server never gets a query.</p>
+<p>BIND 9.18 accepts it too, though <code>named-checkzone</code> has something to say about it.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>/etc/bind/db.fabrikam.com:7: NS record '10.252.0.6.' appears to be an address
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>zone fabrikam.com/IN: loaded serial 1
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>OK
+</code></pre></div>
+<p><code>appears to be an address</code> flags the odd-looking record. BIND still loads the zone.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws08-bind-referral-no-glue.jpg" data-desc-position="bottom"><img alt="BIND referral without glue" src="/images/dns-delegation-ip/ws08-bind-referral-no-glue.jpg"></a></p>
+<p><strong>Figure 12</strong>: The BIND parent's referral for <code>www.sub2.fabrikam.com</code> is packet 5. Authority contains <code>NS 10.252.0.6</code>, and Additional contains only OPT. Packets 4 and 6 through 8 above show the resolver looking up <code>10.252.0.6</code> as a name and getting NXDOMAIN.</p>
+<p>Like Azure DNS, BIND sends no glue. Authority contains <code>NS 10.252.0.6</code>, and Additional contains only OPT. The Windows recursive resolver then sends <code>A 10.252.0.6</code> to its upstream forwarder, gets NXDOMAIN, and returns <code>SERVFAIL</code>.</p>
+<h3 id="case-c-ad-integrated-zones-and-replication-between-dcs">Case C: AD-integrated zones and replication between DCs</h3>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/seq-case-c-ad-replication.svg" data-desc-position="bottom"><img alt="Case C lookup flow" src="/images/dns-delegation-ip/seq-case-c-ad-replication.svg"></a></p>
+</div>
+<p><strong>Figure 13</strong>: In Case C, AD replicates the out-of-zone A record to DC2, so DC2 can resolve the name on its own. I didn't capture how DC2 gets the address for the child server internally, so that part is an inference.</p>
+<p>I switched the parent zone to an AD-integrated zone with forest-wide replication, and it still accepted the record. This time the out-of-zone A record lives in AD as a dnsNode object named <code>10.252.0.6.</code>. <strong>AD replicates it to DC2.</strong></p>
+<p>DC1 and DC2 could both resolve <code>www.sub2</code> on their own because they both had that object. In an AD environment, <strong>every DC can make the delegation look fine</strong>. The failure shows up on DNS servers outside the domain.</p>
+<h3 id="case-d-secondary-server-zone-transfer">Case D: Secondary server (zone transfer)</h3>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/seq-case-d-axfr.svg" data-desc-position="bottom"><img alt="Case D lookup flow" src="/images/dns-delegation-ip/seq-case-d-axfr.svg"></a></p>
+</div>
+<p><strong>Figure 14</strong>: In Case D, AXFR sends the sub2 NS record and the out-of-zone A record to the secondary server. The secondary can then resolve the child domain on its own.</p>
+<p>I ran an AXFR from DC1 to a standard secondary server. The transfer <strong>included</strong> <code>10.252.0.6. A 10.252.0.6</code>. The secondary had the same line in its zone file and could resolve the name on its own.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/ws07-axfr-out-of-zone-a.jpg" data-desc-position="bottom"><img alt="Out-of-zone A record in the AXFR response" src="/images/dns-delegation-ip/ws07-axfr-out-of-zone-a.jpg"></a></p>
+<p><strong>Figure 15</strong>: DC1's AXFR response to the secondary server. The seven records include <code>sub2 NS 10.252.0.6</code> and the out-of-zone <code>10.252.0.6 A 10.252.0.6</code>.</p>
+<p>A Windows-to-Windows zone transfer copies the problem along with the zone, so a lookup on the secondary won't catch it either.</p>
+<h3 id="case-e-dns-manager-gui">Case E: DNS Manager GUI</h3>
+<p>This case tests the configuration UI. It stores the same record as sub2, and the lookup follows the right half of Figure 3.</p>
+<p>Last, I tried DNS Manager, which is what most people use. Right-click <code>contoso.com</code> and select <strong>New Delegation...</strong>. Enter <code>sub9</code> as the delegated domain. When you add a name server, enter <code>10.252.0.6</code> directly in <strong>Server fully qualified domain name (FQDN)</strong>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/gui-42-after-resolve.jpg" data-desc-position="bottom"><img alt="IP address entered in the FQDN field" src="/images/dns-delegation-ip/gui-42-after-resolve.jpg"></a></p>
+<p><strong>Figure 16</strong>: The <strong>New Name Server Record</strong> dialog in the <strong>New Delegation Wizard</strong>. After you enter <code>10.252.0.6</code> in the FQDN field and select <strong>Resolve</strong>, the address appears in the list and the row shows a red X for validation.</p>
+<p>Selecting <strong>Resolve</strong> fills in the IP address. The red X in <strong>Validated</strong> was there because I hadn't created the <code>sub9</code> zone on the child server. The server wasn't authoritative for <code>sub9</code>, which is what the wizard was flagging. Entering an IP address in the name field had nothing to do with that. I could still select <strong>OK</strong>, then <strong>Next</strong> and <strong>Finish</strong>, without a warning dialog.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/gui-43-ns-list.jpg" data-desc-position="bottom"><img alt="Name server list in the New Delegation Wizard" src="/images/dns-delegation-ip/gui-43-ns-list.jpg"></a></p>
+<p><strong>Figure 17</strong>: Back on the wizard's <strong>Name Servers</strong> page, the <strong>Server Fully Qualified Domain Name (FQDN)</strong> column shows <code>10.252.0.6.</code> with a trailing dot that the wizard added. The <strong>IP Address</strong> column shows <code>[10.252.0.6]</code>.</p>
+<p>Back in the list, the FQDN is now <code>10.252.0.6.</code>, <strong>with a trailing dot</strong>. The wizard has already treated it as a domain name. The <strong>IP Address</strong> column shows <code>[10.252.0.6]</code>, the out-of-zone glue.</p>
+<p>The wizard saves exactly what PowerShell did: <code>sub9 NS 10.252.0.6.</code>. <strong>Windows won't stop you in DNS Manager, PowerShell, or <code>dnscmd</code>.</strong></p>
+<h2 id="what-if-all-you-have-is-an-ip-address">What if all you have is an IP address?</h2>
+<h3 id="case-1-delegate-to-an-fqdn-and-put-the-glue-in-the-parent-zone">Case 1: Delegate to an FQDN and put the glue in the parent zone</h3>
+<p>The lookup follows the left half of Figure 3, so I haven't drawn it again here.</p>
+<p>The standard setup is to put the name under the child zone. Windows automatically creates the glue in the parent zone.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">Add-DnsServerZoneDelegation</span> <span class="n">-Name</span> <span class="s2">"contoso.com"</span> <span class="n">-ChildZoneName</span> <span class="s2">"sub"</span> <span class="p">`</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>  <span class="n">-NameServer</span> <span class="s2">"ns1.sub.contoso.com"</span> <span class="n">-IPAddress</span> <span class="n">10</span><span class="p">.</span><span class="n">251</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">5</span>
+</code></pre></div>
+<h3 id="case-2-give-the-ip-address-a-name-first">Case 2: Give the IP address a name first</h3>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/seq-case-2-sibling-glue.svg" data-desc-position="bottom"><img alt="Case 2 lookup flow" src="/images/dns-delegation-ip/seq-case-2-sibling-glue.svg"></a></p>
+</div>
+<p><strong>Figure 18</strong>: In Case 2, the parent returns sibling glue, which the resolver uses to query the child server directly. Because contoso.com is a real public domain, the resolver also looks up <code>ns-sub4.contoso.com</code> on the internet. The lookup takes 4081 ms in total.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">Add-DnsServerResourceRecordA</span> <span class="n">-ZoneName</span> <span class="s2">"contoso.com"</span> <span class="n">-Name</span> <span class="s2">"ns-sub4"</span> <span class="n">-IPv4Address</span> <span class="n">10</span><span class="p">.</span><span class="n">251</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">5</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nb">Add-DnsServerZoneDelegation</span> <span class="n">-Name</span> <span class="s2">"contoso.com"</span> <span class="n">-ChildZoneName</span> <span class="s2">"sub4"</span> <span class="p">`</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  <span class="n">-NameServer</span> <span class="s2">"ns-sub4.contoso.com"</span> <span class="n">-IPAddress</span> <span class="n">10</span><span class="p">.</span><span class="n">251</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">5</span>
+</code></pre></div>
+<p><code>ns-sub4.contoso.com</code> is within the parent domain's authority, so the resolver accepts it as sibling glue. I recommend using a domain you own so the resolver doesn't go looking it up on the internet as it did with <code>contoso.com</code>.</p>
+<h3 id="case-3-skip-delegation-if-you-dont-need-it">Case 3: Skip delegation if you don't need it</h3>
+<div class="diagram-scroll">
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/dns-delegation-ip/seq-case-3-condfwd.svg" data-desc-position="bottom"><img alt="Case 3 lookup flow" src="/images/dns-delegation-ip/seq-case-3-condfwd.svg"></a></p>
+</div>
+<p><strong>Figure 19</strong>: In Case 3, the resolver forwards the query directly to the child server's IP address and bypasses the parent. I didn't verify this query path with a packet capture, so it's an inference.</p>
+<p>If you only need a few recursive resolvers to find the child domain, set up a conditional forwarder on those resolvers. The forwarder expects an IP address.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">Add-DnsServerConditionalForwarderZone</span> <span class="n">-Name</span> <span class="s2">"sub.contoso.com"</span> <span class="n">-MasterServers</span> <span class="n">10</span><span class="p">.</span><span class="n">251</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">5</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Watch for WIN32 9604</p>
+<p>On my first run, creating the conditional forwarder kept failing with <code>WIN32 9604</code> (<code>DNS_ERROR_ZONE_CONFIGURATION_ERROR</code>). I tested each configuration separately in Lab B.</p>
+</div>
+<table>
+<thead>
+<tr>
+<th>Existing parent zone <code>contoso.com</code> on this server</th>
+<th>Can you create a conditional forwarder for <code>sub2.contoso.com</code>?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>None</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Primary (file-backed)</td>
+<td>⛔ 9604</td>
+</tr>
+<tr>
+<td>Stub, <strong>already loaded</strong> the primary server's NS data</td>
+<td>⛔ 9604</td>
+</tr>
+<tr>
+<td>Stub, newly created and hasn't loaded data</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Secondary, loaded</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Conditional forwarder created before the stub zone</td>
+<td>✅ Both coexist</td>
+</tr>
+</tbody>
+</table>
+<p>With a stub zone, 9604 only showed up once the zone had loaded data. In the cases that failed, the server already had authoritative or stub data for <code>contoso.com</code> and refused to add a forwarder under it. Set up the conditional forwarder on recursive resolvers that <strong>don't host</strong> the parent zone. I did not find the cause of the different behavior with a secondary zone.</p>
+<h2 id="check-your-own-dns-servers">Check your own DNS servers</h2>
+<p>Run this one-liner on a Windows DNS server to list delegations with NS targets that look like IP addresses across all zones. If it returns nothing, it found no affected delegations.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nb">Get-DnsServerZone</span> <span class="p">|</span> <span class="p">?</span> <span class="p">{</span> <span class="o">-not</span> <span class="nv">$_</span><span class="p">.</span><span class="n">IsAutoCreated</span> <span class="o">-and</span> <span class="nv">$_</span><span class="p">.</span><span class="n">ZoneType</span> <span class="o">-ne</span> <span class="s1">'Forwarder'</span> <span class="p">}</span> <span class="p">|</span> <span class="p">%</span> <span class="p">{</span> <span class="nv">$z</span><span class="p">=</span><span class="nv">$_</span><span class="p">.</span><span class="n">ZoneName</span><span class="p">;</span> <span class="nb">Get-DnsServerResourceRecord</span> <span class="n">-ZoneName</span> <span class="nv">$z</span> <span class="n">-RRType</span> <span class="n">NS</span> <span class="n">-ErrorAction</span> <span class="n">SilentlyContinue</span> <span class="p">|</span> <span class="p">?</span> <span class="p">{</span> <span class="nv">$_</span><span class="p">.</span><span class="n">RecordData</span><span class="p">.</span><span class="n">NameServer</span> <span class="o">-match</span> <span class="s1">'^\d{1,3}(\.\d{1,3}){3}\.?$'</span> <span class="p">}</span> <span class="p">|</span> <span class="nb">Select-Object</span> <span class="p">@{</span><span class="n">n</span><span class="p">=</span><span class="s1">'Zone'</span><span class="p">;</span><span class="n">e</span><span class="p">={</span><span class="nv">$z</span><span class="p">}},</span><span class="n">HostName</span><span class="p">,@{</span><span class="n">n</span><span class="p">=</span><span class="s1">'NameServer'</span><span class="p">;</span><span class="n">e</span><span class="p">={</span><span class="nv">$_</span><span class="p">.</span><span class="n">RecordData</span><span class="p">.</span><span class="n">NameServer</span><span class="p">}}</span> <span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><span class="filename">What an affected zone looks like</span><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>Zone        HostName NameServer
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>----        -------- ----------
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>contoso.com sub2     10.252.0.6.
+</code></pre></div>
+<p>If you don't have administrative access to the parent DNS server, or if the parent is on BIND or Azure DNS, query the parent directly from any client with recursion disabled. These commands print NS targets that look like IP addresses. Any output means the delegation is affected. Use whichever tool you have.</p>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:3"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio"><input id="__tabbed_1_2" name="__tabbed_1" type="radio"><input id="__tabbed_1_3" name="__tabbed_1" type="radio"><div class="tabbed-labels"><label for="__tabbed_1_1">PowerShell</label><label for="__tabbed_1_2">nslookup (cmd)</label><label for="__tabbed_1_3">dig</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nb">Resolve-DnsName</span> <span class="n">sub2</span><span class="p">.</span><span class="n">contoso</span><span class="p">.</span><span class="n">com</span> <span class="n">-Type</span> <span class="n">NS</span> <span class="n">-Server</span> <span class="p">&lt;</span><span class="n">parent-DNS</span><span class="p">&gt;</span> <span class="n">-NoRecursion</span> <span class="n">-DnsOnly</span> <span class="n">-TcpOnly</span> <span class="p">|</span> <span class="p">?</span> <span class="p">{</span> <span class="nv">$_</span><span class="p">.</span><span class="nb">Type </span><span class="o">-eq</span> <span class="s1">'NS'</span> <span class="o">-and</span> <span class="nv">$_</span><span class="p">.</span><span class="n">NameHost</span> <span class="o">-match</span> <span class="s1">'^\d{1,3}(\.\d{1,3}){3}\.?$'</span> <span class="p">}</span> <span class="p">|</span> <span class="nb">select </span><span class="n">Name</span><span class="p">,</span><span class="n">NameHost</span><span class="p">,</span><span class="n">Section</span>
+</code></pre></div>
+<div class="highlight"><span class="filename">What an affected zone looks like</span><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>Name              NameHost   Section
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>----              --------   -------
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>sub2.fabrikam.com 10.252.0.6 Authority
+</code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>nslookup -norecurse -type=NS sub2.contoso.com <span class="p">&lt;</span>parent-DNS<span class="p">&gt;</span> 2<span class="p">&gt;</span>nul <span class="p">|</span> findstr /R /C:<span class="s2">"nameserver = [0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"</span>
+</code></pre></div>
+<div class="highlight"><span class="filename">What an affected zone looks like</span><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>sub2.contoso.com        nameserver = 10.252.0.6
+</code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>dig<span class="w"> </span>+norec<span class="w"> </span>@&lt;parent-DNS&gt;<span class="w"> </span>sub2.contoso.com<span class="w"> </span>NS<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">'$4=="NS" &amp;&amp; $5 ~ /^[0-9]+(\.[0-9]+){3}\.?$/'</span>
+</code></pre></div>
+<div class="highlight"><span class="filename">What an affected zone looks like</span><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>sub2.contoso.com. 3600 IN NS 10.252.0.6.
+</code></pre></div>
+</div>
+</div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Use <code>-TcpOnly</code> with Resolve-DnsName</p>
+<p>When the parent runs Windows DNS, the NS record appears in the Answer section and either transport works. When the parent runs BIND, it returns a referral in the Authority section. <code>Resolve-DnsName</code> consistently returned <code>DNS server failure</code> over UDP. It worked with <code>-TcpOnly</code>. <code>nslookup</code> and <code>dig</code> don't have this problem.</p>
+</div>
+<p>I ran all four checks in Lab B from another Windows server (DC2) against both the Windows and BIND parents. They picked up <code>sub2</code>, which uses an IP address, and returned nothing for <code>sub</code> and <code>subok</code>, which use FQDNs.</p>
+<h2 id="before-you-go-live">Before you go live</h2>
+<ul>
+<li>Run the one-liner above and check that it returns nothing</li>
+<li>Use FQDNs for the NS records at the zone apex too. Windows defaults to a hostname such as <code>dns-parent.</code>, with no matching A record. That's why my stub zone kept failing to load. It loaded after I changed the NS target to <code>ns-parent.contoso.com</code> and added the A record</li>
+<li><strong>Test from a DNS server other than the parent, a DC, or a secondary server</strong>, for example with <code>Resolve-DnsName www.sub.contoso.com -Server &lt;another-DNS-server&gt;</code></li>
+</ul>
+<h2 id="glossary-in-plain-english">Glossary in Plain English</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>In plain terms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Zone</td>
+<td>A portion of the DNS namespace that a DNS server manages, such as the records under <code>contoso.com</code></td>
+</tr>
+<tr>
+<td>Parent / child domain</td>
+<td>The parent is one level up, such as <code>contoso.com</code>. The child is one level below it, such as <code>sub2.contoso.com</code>. The parent delegates the child by using NS records to hand it off to another DNS server. The parents in this post run Windows DNS, BIND, or Azure DNS</td>
+</tr>
+<tr>
+<td>Delegation</td>
+<td>The parent says, "Ask that server about <code>sub.contoso.com</code>," and uses an NS record to point to it</td>
+</tr>
+<tr>
+<td>NS record</td>
+<td>Tells you which name server is responsible for a domain. The value must be a <strong>name</strong>; an IP address is invalid here</td>
+</tr>
+<tr>
+<td>A record</td>
+<td>Maps a name to an IPv4 address</td>
+</tr>
+<tr>
+<td>FQDN</td>
+<td>The full domain name, such as <code>ns1.sub.contoso.com.</code>. The trailing dot represents the root</td>
+</tr>
+<tr>
+<td>Label</td>
+<td>One part of a domain name, separated by dots. <code>10.251.0.5.</code> has four labels, and the rightmost one, <code>5</code>, is treated as the TLD</td>
+</tr>
+<tr>
+<td>TLD</td>
+<td>A top-level domain, such as <code>com</code> or <code>tw</code>. Root servers only know about TLDs that exist</td>
+</tr>
+<tr>
+<td>Root server</td>
+<td>The top level of DNS. A recursive resolver starts here when it doesn't know where else to ask</td>
+</tr>
+<tr>
+<td>Recursive resolver</td>
+<td>A DNS server that follows the chain of queries to get an answer for the client. Examples include your company's resolver and 8.8.8.8</td>
+</tr>
+<tr>
+<td>Authoritative server</td>
+<td>A DNS server that holds the zone data and can answer for that zone</td>
+</tr>
+<tr>
+<td>Referral</td>
+<td>An authoritative server says, "I don't have the answer. Ask these servers." The reply contains NS records and glue</td>
+</tr>
+<tr>
+<td>Glue record</td>
+<td>An A record sent with a referral that gives you the name server's IP address and saves you a lookup</td>
+</tr>
+<tr>
+<td>In-bailiwick / out-of-bailiwick</td>
+<td>Whether the record is inside or outside the responding server's authority. Resolvers don't trust out-of-bailiwick data and look it up themselves</td>
+</tr>
+<tr>
+<td>Cache poisoning</td>
+<td>Someone puts a false record in a recursive resolver's cache. Distrusting out-of-bailiwick data helps prevent this</td>
+</tr>
+<tr>
+<td>NXDOMAIN</td>
+<td>"This name doesn't exist"</td>
+</tr>
+<tr>
+<td>SERVFAIL</td>
+<td>"I couldn't resolve it." The error a resolver sends back to the client when it can't finish the lookup</td>
+</tr>
+<tr>
+<td>EDE (Extended DNS Error)</td>
+<td>Extra detail that can accompany SERVFAIL. Info Code 22 means "No Reachable Authority"</td>
+</tr>
+<tr>
+<td>QNAME Minimisation</td>
+<td>The resolver sends only as much of the name as the server at the next level needs, for privacy. That's why Unbound only asks for <code>5</code></td>
+</tr>
+<tr>
+<td>Stub zone</td>
+<td>Keeps the parent's NS records and glue without storing the whole zone. It queries the child directly when needed</td>
+</tr>
+<tr>
+<td>Conditional forwarder</td>
+<td>"Send all queries for this domain to these IP addresses." An IP address is the right input here</td>
+</tr>
+<tr>
+<td>Secondary server / zone transfer (AXFR)</td>
+<td>The secondary server copies the entire zone from the primary</td>
+</tr>
+<tr>
+<td>AD-integrated zone</td>
+<td>Active Directory stores the zone data and keeps it in sync through AD replication between DCs</td>
+</tr>
+<tr>
+<td>apex</td>
+<td>The top of the zone, written as <code>@</code>. For example, the NS and SOA records for <code>contoso.com</code> itself are at the apex</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9471">RFC 9471: DNS Glue Requirements in Referral Responses</a></li>
+<li><a href="https://learn.microsoft.com/powershell/module/dnsserver/add-dnsserverzonedelegation">Add-DnsServerZoneDelegation</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9156">RFC 9156: DNS Query Name Minimisation to Improve Privacy</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8914">RFC 8914: Extended DNS Errors</a></li>
+</ul>
+        
+
+
+
+
+
+
+  
+  
+
+
+        
+  
+
+
+  
+
+
+        
+  <h2 id="__comments">Comments</h2>
+    <script src="https://giscus.app/client.js" data-repo="pichuang/pichuang.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnk3NzkzNTgwNw==" data-category="General" data-category-id="DIC_kwDOBKU0v84CT0Z2" data-mapping="title" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="light" data-lang="zh-TW" crossorigin="anonymous" async="">
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme)
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+    
+      <div class="md-sidebar md-sidebar--secondary book-toc" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            
+
+<nav class="md-nav md-nav--secondary" aria-label="In this chapter">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      In this chapter
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test setup
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-parent-zone-actually-stores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the parent zone actually stores
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lookup-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookup results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-wireshark-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Wireshark shows
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What Wireshark shows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-the-referral-from-the-parent-sub2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The referral from the parent (sub2)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-resolver-discards-the-glue-and-asks-a-root-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The resolver discards the glue and asks a root server
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-unbound-only-asks-for-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Unbound only asks for 5
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-control-delegate-to-an-fqdn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Control: delegate to an FQDN
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-changes-with-a-different-parent-or-resolver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What changes with a different parent or resolver?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What changes with a different parent or resolver?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#case-a-azure-dns-as-the-parent-with-public-resolvers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case A: Azure DNS as the parent, with public resolvers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-b-bind-as-the-parent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case B: BIND as the parent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-c-ad-integrated-zones-and-replication-between-dcs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case C: AD-integrated zones and replication between DCs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-d-secondary-server-zone-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case D: Secondary server (zone transfer)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-e-dns-manager-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case E: DNS Manager GUI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-if-all-you-have-is-an-ip-address" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What if all you have is an IP address?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What if all you have is an IP address?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#case-1-delegate-to-an-fqdn-and-put-the-glue-in-the-parent-zone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case 1: Delegate to an FQDN and put the glue in the parent zone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-2-give-the-ip-address-a-name-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case 2: Give the IP address a name first
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-3-skip-delegation-if-you-dont-need-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case 3: Skip delegation if you don't need it
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-your-own-dns-servers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check your own DNS servers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#before-you-go-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you go live
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glossary-in-plain-english" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Glossary in Plain English
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+          </div>
+        </div>
+      </div>
+    
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+    </div>
+  
+  
+  
+    
+
+
+
+
+
+<div id="analytics-preferences" lang="en">
+  <div class="analytics-preferences-actions">
+    <a href="privacy.html">Privacy notice</a>
+    <button type="button" aria-haspopup="dialog" aria-controls="analytics-preferences-dialog" hidden="">Analytics preferences</button>
+  </div>
+  <div id="analytics-preferences-notice" role="status"></div>
+  <dialog id="analytics-preferences-dialog" class="md-typeset" aria-labelledby="analytics-preferences-title" aria-describedby="analytics-preferences-description analytics-preferences-status">
+    <h2 id="analytics-preferences-title">Analytics preferences</h2>
+    <p id="analytics-preferences-description">This site uses Google Analytics to measure site usage. By default, it doesn't set analytics cookies for visitors in the European Economic Area (EEA), the United Kingdom, or Switzerland.</p>
+    <p id="analytics-preferences-status">Current setting: Use the regional default</p>
+    <form method="dialog" class="analytics-preferences-actions">
+      <button type="submit" value="" autofocus="">Close</button>
+      <button type="submit" value="denied">Don't allow analytics</button>
+      <button type="submit" value="granted">Allow analytics</button>
+    </form>
+    <a href="privacy.html">Privacy notice</a>
+  </dialog>
+</div>
+<script>
+  (() => {
+    const consent = window.blogAnalyticsConsent;
+    const controls = document.getElementById("analytics-preferences");
+    const trigger = controls.querySelector("button");
+    const dialog = controls.querySelector("dialog");
+    const status = document.getElementById("analytics-preferences-status");
+    const notice = document.getElementById("analytics-preferences-notice");
+    // Instant navigation replaces the footer but not the root element.
+    document.documentElement.lang = "en";
+    if (!consent || typeof dialog.showModal !== "function") return;
+
+    const messages = {"default": "Current setting: Use the regional default", "denied": "Current setting: Don\u0027t allow analytics", "granted": "Current setting: Allow analytics"};
+    trigger.addEventListener("click", () => {
+      status.textContent = messages[consent.preference || "default"];
+      // Some browsers do not focus buttons on pointer activation.
+      trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      if (choice === "granted" || choice === "denied") {
+        notice.textContent = consent.setPreference(choice) ? "" : "Your browser couldn\u0027t save your preference. Your choice applies to this page only.";
+      }
+    });
+    dialog.querySelector("a").addEventListener("click", () => dialog.close());
+    trigger.hidden = false;
+  })();
+</script>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/pichuang" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/phil-huang-09b09895" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8c0-14.3 5.7-27.9 15.8-38S39.6 0 53.8 0s27.9 5.7 38 15.8 15.8 23.8 15.8 38c0 29.7-24.1 54.3-53.8 54.3M447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.youtube.com/@pichuang-tw" target="_blank" rel="noopener" title="www.youtube.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://blog.pichuang.com.tw/slides" target="_blank" rel="noopener" title="Slides" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112m-16 432V352c0-8.8 7.2-16 16-16s16 7.2 16 16v160c0 17.7 14.3 32 32 32s32-14.3 32-32V176h128c17.7 0 32-14.3 32-32s-14.3-32-32-32h-16V64h192v192H384v-32h-64v48c0 26.5 21.5 48 48 48h224c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48H368c-26.5 0-48 21.5-48 48v64H197.3c-45.6 0-88.5 21.6-115.6 58.2l-67.4 90.7c-10.5 14.2-7.6 34.2 6.6 44.8s34.2 7.6 44.8-6.6l46.3-62.4V512c0 17.7 14.3 32 32 32s32-14.3 32-32"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["announce.dismiss", "content.code.copy", "content.code.annotate", "navigation.instant", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.path", "navigation.sections", "navigation.indexes", "navigation.expand", "navigation.prune", "navigation.top", "toc.follow", "toc.integrate", "search.suggest", "search.highlight", "header.autohide"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/table-code-wrap.js"></script>
+      
+        <script src="../assets/javascripts/bandwidth-calculator.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

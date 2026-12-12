@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="Segoe UI, Microsoft JhengHei, sans-serif" font-size="15">
+  <defs>
+    <radialGradient id="azdnsg" cx="-6811.4" cy="6729.69" r="17" gradientTransform="matrix(0.5, 0, 0, -0.5, 3414.91, 3374.05)" gradientUnits="userSpaceOnUse"><stop offset="0.18" stop-color="#5ea0ef" /><stop offset="1" stop-color="#0078d4" /></radialGradient>
+    <symbol id="azdns" viewBox="0 0 18 18"><path d="M14.21,15.72A8.5,8.5,0,0,1,3.79,2.28l.09-.06a8.5,8.5,0,0,1,10.33,13.5" fill="url(#azdnsg)" /><path d="M9,1.31A7.69,7.69,0,1,0,16.69,9,7.7,7.7,0,0,0,9,1.31ZM14.15,3.9A7.37,7.37,0,0,1,12,4.7,8.83,8.83,0,0,0,10.75,2,7.2,7.2,0,0,1,14.15,3.9ZM9,1.74a6.59,6.59,0,0,1,1.09.09h0a7.48,7.48,0,0,1,1.53,3,15.12,15.12,0,0,1-5.45,0A7.38,7.38,0,0,1,7.68,1.89l0,0A7.34,7.34,0,0,1,9,1.74ZM7,2A8.72,8.72,0,0,0,5.73,4.68a5.58,5.58,0,0,1-1.9-.77A7.35,7.35,0,0,1,7,2ZM3.72,14a5.27,5.27,0,0,1,1.78-.76,7.08,7.08,0,0,0,1.35,2.72A7.25,7.25,0,0,1,3.72,14Zm6.41,2.2A7.08,7.08,0,0,1,9,16.26a6.83,6.83,0,0,1-1.44-.15l0,0a6,6,0,0,1-1.67-3,14.73,14.73,0,0,1,5.88,0,6,6,0,0,1-1.69,3Zm.73-.16a7.13,7.13,0,0,0,1.38-2.8,6.68,6.68,0,0,1,2,.83A7.13,7.13,0,0,1,10.86,16Zm1.48-3.22c.08-.36.15-.73.2-1.12l-.46.11c-.05.31-.1.62-.17.91a15.23,15.23,0,0,0-6.09,0c-.07-.27-.12-.56-.17-.86a.28.28,0,0,1,0-.09l-.46-.13a2.36,2.36,0,0,0,0,.28c0,.32.11.62.17.91a5.9,5.9,0,0,0-2,.85,7.24,7.24,0,0,1,.11-9.4,6.29,6.29,0,0,0,2.08.86c-.07.24-.13.5-.18.76s0,.25-.08.37l.47-.11,0-.17c.06-.26.12-.51.19-.75A14.89,14.89,0,0,0,9,5.48a15,15,0,0,0,2.78-.26c.07.27.14.56.2.85l.46.11q-.11-.54-.24-1a7.73,7.73,0,0,0,2.3-.91,7.22,7.22,0,0,1,.06,9.49A7.28,7.28,0,0,0,12.34,12.79Z" fill="#5ea0ef" /><path d="M3.69,7a7.92,7.92,0,0,1,1.16-.08,2.44,2.44,0,0,1,1.71.52A2,2,0,0,1,7.15,8.9a2.21,2.21,0,0,1-.61,1.64,2.6,2.6,0,0,1-1.86.61,9.17,9.17,0,0,1-1-.05Zm.55,3.73a4,4,0,0,0,.55,0A1.62,1.62,0,0,0,6.58,8.92,1.5,1.5,0,0,0,4.87,7.3a3.17,3.17,0,0,0-.63,0Z" fill="#fff" /><path d="M7.86,11.11V6.9h.59L9.8,9a12.18,12.18,0,0,1,.76,1.37h0c-.05-.56-.06-1.07-.06-1.73V6.9H11v4.21h-.55L9.13,9c-.29-.47-.57-1-.79-1.4h0c0,.53,0,1,0,1.74v1.8Z" fill="#fff" /><path d="M11.89,10.45a2,2,0,0,0,1,.27c.56,0,.88-.29.88-.72s-.22-.62-.79-.83-1.12-.6-1.12-1.2a1.22,1.22,0,0,1,1.37-1.14,2,2,0,0,1,.93.2L14,7.48a1.63,1.63,0,0,0-.8-.2c-.58,0-.8.34-.8.63s.26.59.84.81,1.08.62,1.08,1.24-.48,1.21-1.48,1.21a2.16,2.16,0,0,1-1.07-.27Z" fill="#fff" /></symbol>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#107c10"/></marker>
+    <style>
+      .zone{fill:#f5f9ff;stroke:#0f6cbd;stroke-width:1.6}
+      .key{fill:#fff;stroke:#0f6cbd;stroke-width:1.2}
+      .ds{fill:#fff8e6;stroke:#b7791f;stroke-width:1.4}
+      .rr{fill:#fff;stroke:#999;stroke-width:1.2}
+      .h{font-size:17px;font-weight:600}
+      .t{font-weight:600}
+      .s{font-size:13px;fill:#444}
+      .lg{font-size:13px;fill:#107c10}
+      .ln{stroke:#444;stroke-width:1.5;fill:none}
+      .lng{stroke:#107c10;stroke-width:1.8;fill:none}
+    </style>
+  </defs>
+
+  <text x="600" y="30" text-anchor="middle" class="h">信任鏈：每一層用自己的 DS 替下一層的 KSK 背書</text>
+
+  <!-- Trust anchor -->
+  <rect x="40" y="60" width="200" height="70" rx="8" fill="#e8f5e9" stroke="#107c10" stroke-width="1.6"/>
+  <text x="140" y="90" text-anchor="middle" class="t">信任錨 (Trust Anchor)</text>
+  <text x="140" y="112" text-anchor="middle" class="s">驗證端內建的根區域 KSK</text>
+
+  <!-- zones -->
+  <g>
+    <rect class="zone" x="300" y="55" width="860" height="110" rx="10"/>
+    <text x="320" y="80" class="h">. (根區域)</text>
+    <rect class="key" x="320" y="95" width="160" height="52" rx="6"/><text x="400" y="118" text-anchor="middle" class="t">DNSKEY 257</text><text x="400" y="137" text-anchor="middle" class="s">KSK</text>
+    <rect class="key" x="510" y="95" width="160" height="52" rx="6"/><text x="590" y="118" text-anchor="middle" class="t">DNSKEY 256</text><text x="590" y="137" text-anchor="middle" class="s">ZSK</text>
+    <rect class="ds" x="950" y="95" width="190" height="52" rx="6"/><text x="1045" y="118" text-anchor="middle" class="t">DS tw.</text><text x="1045" y="137" text-anchor="middle" class="s">由根的 ZSK 簽章 (RRSIG)</text>
+  </g>
+  <g>
+    <rect class="zone" x="300" y="200" width="860" height="110" rx="10"/>
+    <text x="320" y="225" class="h">tw.</text>
+    <rect class="key" x="320" y="240" width="160" height="52" rx="6"/><text x="400" y="263" text-anchor="middle" class="t">DNSKEY 257</text><text x="400" y="282" text-anchor="middle" class="s">KSK</text>
+    <rect class="key" x="510" y="240" width="160" height="52" rx="6"/><text x="590" y="263" text-anchor="middle" class="t">DNSKEY 256</text><text x="590" y="282" text-anchor="middle" class="s">ZSK</text>
+    <rect class="ds" x="950" y="240" width="190" height="52" rx="6"/><text x="1045" y="263" text-anchor="middle" class="t">DS gov.tw.</text><text x="1045" y="282" text-anchor="middle" class="s">由 tw. 的 ZSK 簽章</text>
+  </g>
+  <g>
+    <rect class="zone" x="300" y="345" width="860" height="110" rx="10"/>
+    <text x="320" y="370" class="h">gov.tw. (GSN 管理)</text>
+    <rect class="key" x="320" y="385" width="160" height="52" rx="6"/><text x="400" y="408" text-anchor="middle" class="t">DNSKEY 257</text><text x="400" y="427" text-anchor="middle" class="s">KSK</text>
+    <rect class="key" x="510" y="385" width="160" height="52" rx="6"/><text x="590" y="408" text-anchor="middle" class="t">DNSKEY 256</text><text x="590" y="427" text-anchor="middle" class="s">ZSK</text>
+    <rect class="ds" x="950" y="385" width="190" height="52" rx="6"/><text x="1045" y="408" text-anchor="middle" class="t">DS agency.gov.tw.</text><text x="1045" y="427" text-anchor="middle" class="s">機關送交，GSN 上架</text>
+  </g>
+  <g>
+    <rect class="zone" x="300" y="490" width="860" height="125" rx="10"/>
+    <text x="320" y="515" class="h">agency.gov.tw. (機關自己的區域，例如放在 Azure DNS)</text>
+    <rect class="key" x="320" y="530" width="160" height="52" rx="6"/><text x="400" y="553" text-anchor="middle" class="t">DNSKEY 257</text><text x="400" y="572" text-anchor="middle" class="s">KSK</text>
+    <rect class="key" x="510" y="530" width="160" height="52" rx="6"/><text x="590" y="553" text-anchor="middle" class="t">DNSKEY 256</text><text x="590" y="572" text-anchor="middle" class="s">ZSK</text>
+    <rect class="rr" x="720" y="530" width="200" height="52" rx="6"/><text x="820" y="553" text-anchor="middle" class="t">www A + RRSIG</text><text x="820" y="572" text-anchor="middle" class="s">由 ZSK 簽章</text>
+    <text x="730" y="603" class="s">查不到的名稱，用 NSEC 證明 "真的不存在"</text>
+  </g>
+
+  <!-- trust anchor to root KSK -->
+  <path class="lng" d="M240,95 L318,118" marker-end="url(#g)"/>
+  <!-- KSK signs ZSK in each zone -->
+  <path class="ln" d="M480,121 L508,121" marker-end="url(#a)"/>
+  <path class="ln" d="M480,266 L508,266" marker-end="url(#a)"/>
+  <path class="ln" d="M480,411 L508,411" marker-end="url(#a)"/>
+  <path class="ln" d="M480,556 L508,556" marker-end="url(#a)"/>
+  <!-- ZSK signs DS / records -->
+  <path class="ln" d="M670,121 L948,121" marker-end="url(#a)"/>
+  <path class="ln" d="M670,266 L948,266" marker-end="url(#a)"/>
+  <path class="ln" d="M670,411 L948,411" marker-end="url(#a)"/>
+  <path class="ln" d="M670,556 L718,556" marker-end="url(#a)"/>
+  <!-- DS hash -> child KSK -->
+  <path class="lng" d="M1045,147 C1045,185 420,170 400,238" marker-end="url(#g)"/>
+  <path class="lng" d="M1045,292 C1045,330 420,315 400,383" marker-end="url(#g)"/>
+  <path class="lng" d="M1045,437 C1045,475 420,460 400,528" marker-end="url(#g)"/>
+  <text x="40" y="200" class="s">黑色箭頭：用私鑰簽章</text>
+  <text x="40" y="222" class="lg">綠色箭頭：DS = 下一層 KSK 的雜湊</text>
+  <text x="40" y="244" class="s">任何一環對不上 → 驗證端回 SERVFAIL</text>
+  <use href="#azdns" x="1126" y="498" width="26" height="26"><title>Azure DNS</title></use>
+  <use href="#azdns" x="40" y="262" width="22" height="22"/><text x="70" y="278" class="s">= 放在 Azure DNS 的區域</text>
+</svg>

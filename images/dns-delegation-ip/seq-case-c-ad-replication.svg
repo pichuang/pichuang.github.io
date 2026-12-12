@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="682" viewBox="0 0 1200 682" font-family="Segoe UI, Microsoft JhengHei, sans-serif" font-size="14">
+<defs>
+<marker id="mn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+<marker id="mok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#107c10"/></marker>
+<marker id="mbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+<marker id="minf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker>
+<marker id="mrep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a00"/></marker>
+</defs><rect width="100%" height="100%" fill="#fff"/>
+<text x="600.0" y="36" text-anchor="middle" font-size="20" font-weight="600" fill="#107c10">Case C：AD 整合區域，DC2 自己查得到</text>
+<rect x="75.0" y="70" width="210" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="180.0" y="95" text-anchor="middle" font-weight="600">DC1</text>
+<text x="180.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">AD 整合 contoso.com</text>
+<line x1="180.0" y1="128" x2="180.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="355.0" y="70" width="210" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="460.0" y="95" text-anchor="middle" font-weight="600">DC2</text>
+<text x="460.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">同一份 AD 區域</text>
+<line x1="460.0" y1="128" x2="460.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="635.0" y="70" width="210" height="58" rx="8" fill="#ffffff" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="740.0" y="95" text-anchor="middle" font-weight="600">用戶端</text>
+<text x="740.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">問 DC2</text>
+<line x1="740.0" y1="128" x2="740.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="915.0" y="70" width="210" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="1020.0" y="95" text-anchor="middle" font-weight="600">子網域</text>
+<text x="1020.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">10.252.0.6</text>
+<line x1="1020.0" y1="128" x2="1020.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<line x1="184.0" y1="158" x2="454.0" y2="158" stroke="#107c10" stroke-width="1.8" marker-end="url(#mok)"/>
+<text x="320.0" y="150" text-anchor="middle" fill="#107c10" stroke="#fff" stroke-width="5" paint-order="stroke">1. AD 複寫：sub2 NS 10.252.0.6. 與 dnsNode 10.252.0.6.</text>
+<line x1="736.0" y1="208" x2="466.0" y2="208" stroke="#444" stroke-width="1.8" marker-end="url(#mn)"/>
+<text x="600.0" y="200" text-anchor="middle" fill="#444" stroke="#fff" stroke-width="5" paint-order="stroke">2. A www.sub2.contoso.com</text>
+<path d="M464.0,244 h34 v22 h-30" fill="none" stroke="#7a7a7a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#minf)"/>
+<text x="506.0" y="260" fill="#7a7a7a" stroke="#fff" stroke-width="5" paint-order="stroke">3. 用自己區域裡的 10.252.0.6. A 記錄當位址（推論）</text>
+<line x1="464.0" y1="308" x2="1014.0" y2="308" stroke="#7a7a7a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#minf)"/>
+<text x="740.0" y="300" text-anchor="middle" fill="#7a7a7a" stroke="#fff" stroke-width="5" paint-order="stroke">4. A www.sub2.contoso.com（推論）</text>
+<line x1="1016.0" y1="358" x2="466.0" y2="358" stroke="#7a7a7a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#minf)"/>
+<text x="740.0" y="350" text-anchor="middle" fill="#7a7a7a" stroke="#fff" stroke-width="5" paint-order="stroke">5. A 10.252.0.100（推論）</text>
+<line x1="464.0" y1="408" x2="734.0" y2="408" stroke="#107c10" stroke-width="1.8" marker-end="url(#mok)"/>
+<text x="600.0" y="400" text-anchor="middle" fill="#107c10" stroke="#fff" stroke-width="5" paint-order="stroke">6. A 10.252.0.100</text>
+<rect x="120.0" y="440" width="960.0" height="56" rx="6" fill="#fff8e1" stroke="#e0b000"/>
+<text x="600.0" y="462" text-anchor="middle" font-size="13.5" fill="#5a4500">網域外的遞迴伺服器拿不到那筆區域外 A 記錄</text>
+<text x="600.0" y="482" text-anchor="middle" font-size="13.5" fill="#5a4500">仍然走前面查詢流程圖右半部的失敗路徑</text>
+<text x="40" y="618" font-size="13" fill="#555">實測：dnsNode 物件複寫到 DC2、DC2 遞迴 www.sub2 回 10.252.0.100。DC2 內部怎麼取得位址沒有抓包，標推論</text>
+<text x="40" y="640" font-size="13" fill="#555">綠色：成功的路徑｜紅色：失敗的路徑｜灰色虛線：推論（沒抓到封包）｜數字是查詢順序</text>
+</svg>
