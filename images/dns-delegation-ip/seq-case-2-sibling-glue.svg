@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="682" viewBox="0 0 1200 682" font-family="Segoe UI, Microsoft JhengHei, sans-serif" font-size="14">
+<defs>
+<marker id="mn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+<marker id="mok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#107c10"/></marker>
+<marker id="mbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+<marker id="minf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker>
+<marker id="mrep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a00"/></marker>
+</defs><rect width="100%" height="100%" fill="#fff"/>
+<text x="600.0" y="36" text-anchor="middle" font-size="20" font-weight="600" fill="#107c10">Case 2：只有 IP，先替它取名（ns-sub4.contoso.com）</text>
+<rect x="48.0" y="70" width="208.0" height="58" rx="8" fill="#ffffff" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="152.0" y="95" text-anchor="middle" font-weight="600">用戶端</text>
+<text x="152.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">Resolve-DnsName</text>
+<line x1="152.0" y1="128" x2="152.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="272.0" y="70" width="208.0" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="376.0" y="95" text-anchor="middle" font-weight="600">Windows 遞迴伺服器</text>
+<text x="376.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">contoso.com Stub</text>
+<line x1="376.0" y1="128" x2="376.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="496.0" y="70" width="208.0" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="600.0" y="95" text-anchor="middle" font-weight="600">父網域</text>
+<text x="600.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">contoso.com</text>
+<line x1="600.0" y1="128" x2="600.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="720.0" y="70" width="208.0" height="58" rx="8" fill="#ffffff" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="824.0" y="95" text-anchor="middle" font-weight="600">網際網路</text>
+<text x="824.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">根、.com、contoso.com 真正的權威</text>
+<line x1="824.0" y1="128" x2="824.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="944.0" y="70" width="208.0" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="1048.0" y="95" text-anchor="middle" font-weight="600">子網域</text>
+<text x="1048.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">10.251.0.5</text>
+<line x1="1048.0" y1="128" x2="1048.0" y2="568" stroke="#999" stroke-dasharray="4 4"/>
+<line x1="156.0" y1="158" x2="370.0" y2="158" stroke="#444" stroke-width="1.8" marker-end="url(#mn)"/>
+<text x="264.0" y="150" text-anchor="middle" fill="#444" stroke="#fff" stroke-width="5" paint-order="stroke">1. A www.sub4.contoso.com</text>
+<line x1="380.0" y1="208" x2="594.0" y2="208" stroke="#444" stroke-width="1.8" marker-end="url(#mn)"/>
+<text x="488.0" y="200" text-anchor="middle" fill="#444" stroke="#fff" stroke-width="5" paint-order="stroke">2. A www.sub4.contoso.com</text>
+<line x1="596.0" y1="258" x2="382.0" y2="258" stroke="#107c10" stroke-width="1.8" marker-end="url(#mok)"/>
+<text x="488.0" y="250" text-anchor="middle" fill="#107c10" stroke="#fff" stroke-width="5" paint-order="stroke">3. 轉介：NS ns-sub4.contoso.com＋glue A 10.251.0.5</text>
+<line x1="380.0" y1="308" x2="818.0" y2="308" stroke="#444" stroke-width="1.8" marker-end="url(#mn)"/>
+<text x="600.0" y="300" text-anchor="middle" fill="#444" stroke="#fff" stroke-width="5" paint-order="stroke">4. A ns-sub4.contoso.com（根 → .com → contoso.com）</text>
+<line x1="380.0" y1="358" x2="1042.0" y2="358" stroke="#107c10" stroke-width="1.8" marker-end="url(#mok)"/>
+<text x="712.0" y="350" text-anchor="middle" fill="#107c10" stroke="#fff" stroke-width="5" paint-order="stroke">5. 先用 glue 問：A www.sub4.contoso.com</text>
+<line x1="1044.0" y1="408" x2="382.0" y2="408" stroke="#107c10" stroke-width="1.8" marker-end="url(#mok)"/>
+<text x="712.0" y="400" text-anchor="middle" fill="#107c10" stroke="#fff" stroke-width="5" paint-order="stroke">6. A 10.251.0.100</text>
+<line x1="820.0" y1="458" x2="382.0" y2="458" stroke="#444" stroke-width="1.8" marker-end="url(#mn)"/>
+<text x="600.0" y="450" text-anchor="middle" fill="#444" stroke="#fff" stroke-width="5" paint-order="stroke">7. NXDOMAIN（真的 contoso.com 沒有 ns-sub4）</text>
+<line x1="372.0" y1="508" x2="158.0" y2="508" stroke="#107c10" stroke-width="1.8" marker-end="url(#mok)"/>
+<text x="264.0" y="500" text-anchor="middle" fill="#107c10" stroke="#fff" stroke-width="5" paint-order="stroke">8. A 10.251.0.100（共 4081 ms）</text>
+<text x="40" y="618" font-size="13" fill="#555">實測：run3-resolver-win.pcapng（遞迴伺服器上 pktmon 抓）。慢是因為 contoso.com 是真的公開網域，用自己擁有的內部網域就不會往外查（推論）</text>
+<text x="40" y="640" font-size="13" fill="#555">綠色：成功的路徑｜紅色：失敗的路徑｜灰色虛線：推論（沒抓到封包）｜數字是查詢順序</text>
+</svg>
