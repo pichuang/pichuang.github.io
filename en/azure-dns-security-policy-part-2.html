@@ -1,0 +1,2378 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+  
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Testing an Azure DNS security policy allowlist: every CNAME hop must be allowed, a Private Endpoint needs its public suffix allowed, and Block catches the VM's own background queries. Includes allowlist design rules, rule ordering, and Private Link domain lists for Security and Storage.">
+      
+      
+        <meta name="author" content="pichuang@cloudnative.tw (Phil Huang)">
+      
+      
+        <link rel="canonical" href="https://blog.pichuang.com.tw/en/azure-dns-security-policy-part-2.html">
+      
+      
+        <link rel="prev" href="azure-dns-security-policy.html">
+      
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="../feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="../feed_rss_updated.xml">
+      
+      <link rel="icon" href="../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+  <meta name="color-scheme" content="light dark">
+    
+    
+    
+    
+    
+    
+      
+    
+    
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+    <meta property="og:title" content="Azure DNS Security Policy Part 2: Testing an Allowlist, Where Every CNAME Hop Must Be Allowed">
+    <meta property="og:description" content="Testing an Azure DNS security policy allowlist: every CNAME hop must be allowed, a Private Endpoint needs its public suffix allowed, and Block catches the VM's own background queries. Includes allowlist design rules, rule ordering, and Private Link domain lists for Security and Storage.">
+    <meta property="og:url" content="https://blog.pichuang.com.tw/en/azure-dns-security-policy-part-2.html">
+    <meta property="og:image" content="https://blog.pichuang.com.tw/assets/images/og-azure-dns-security-policy-part-2-en.png">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Azure DNS Security Policy Part 2: Testing an Allowlist, Where Every CNAME Hop Must Be Allowed">
+    <meta name="twitter:description" content="Testing an Azure DNS security policy allowlist: every CNAME hop must be allowed, a Private Endpoint needs its public suffix allowed, and Block catches the VM's own background queries. Includes allowlist design rules, rule ordering, and Private Link domain lists for Security and Storage.">
+    <meta name="twitter:image" content="https://blog.pichuang.com.tw/assets/images/og-azure-dns-security-policy-part-2-en.png">
+      
+      
+      <link rel="alternate" hreflang="en" href="https://blog.pichuang.com.tw/en/azure-dns-security-policy-part-2.html">
+      <link rel="alternate" hreflang="zh-Hant" href="https://blog.pichuang.com.tw/20261215-azure-dns-security-policy-part-2.html">
+      
+      
+      
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "author": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "dateModified": "2026-12-15T00:01:00+08:00", "datePublished": "2026-12-15T00:01:00+08:00", "description": "Testing an Azure DNS security policy allowlist: every CNAME hop must be allowed, a Private Endpoint needs its public suffix allowed, and Block catches the VM\u0027s own background queries. Includes allowlist design rules, rule ordering, and Private Link domain lists for Security and Storage.", "headline": "Azure DNS Security Policy Part 2: Testing an Allowlist, Where Every CNAME Hop Must Be Allowed", "image": "https://blog.pichuang.com.tw/assets/images/og-azure-dns-security-policy-part-2-en.png", "inLanguage": "en", "mainEntityOfPage": "https://blog.pichuang.com.tw/en/azure-dns-security-policy-part-2.html", "publisher": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "url": "https://blog.pichuang.com.tw/en/azure-dns-security-policy-part-2.html"}</script>
+  
+
+    
+      
+        <title>Azure DNS Security Policy Part 2: Testing an Allowlist, Where Every CNAME Hop Must Be Allowed - 魂系架構 Phil's Workspace</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/extra.css?v=20261212c">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+  
+    <script id="analytics-consent">
+        (() => {
+    const storageKey = "slides-analytics-consent";
+    const restrictedRegions = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "IS", "LI", "NO", "GB", "CH",
+    ];
+    const deniedAds = {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ...deniedAds,
+      region: restrictedRegions,
+    });
+    gtag("consent", "default", {
+      analytics_storage: "granted",
+      ...deniedAds,
+    });
+
+    // content_group goes in each page's gtag config call (GA4 ignores it in set()):
+    // the blog in overrides/partials/integrations/analytics/google.html,
+    // the subnet calculator in azure-subnets.html, slides in /slides/.
+
+    function readPreference() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved === "granted" || saved === "denied" ? saved : null;
+      } catch (error) {
+        console.warn("Could not read the analytics preference.", error);
+        return null;
+      }
+    }
+
+    function updateConsent(choice) {
+      gtag("consent", "update", { analytics_storage: choice, ...deniedAds });
+    }
+
+    window.blogAnalyticsConsent = {
+      preference: readPreference(),
+      setPreference(choice) {
+        this.preference = choice;
+        updateConsent(choice);
+        try {
+          localStorage.setItem(storageKey, choice);
+          return true;
+        } catch (error) {
+          console.warn("Could not save the analytics preference.", error);
+          return false;
+        }
+      },
+    };
+    if (window.blogAnalyticsConsent.preference !== null)
+      updateConsent(window.blogAnalyticsConsent.preference);
+  })();
+    </script>
+  
+  
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8MQRY98QB2",{content_group:"blog"}),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8MQRY98QB2",{page_path:t.pathname,content_group:"blog"})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+
+    
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#azure-dns-security-policy-part-2-testing-an-allowlist-where-every-cname-hop-must-be-allowed" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="魂系架構 Phil's Workspace" class="md-header__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="../assets/images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            魂系架構 Phil's Workspace
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Azure DNS Security Policy Part 2: Testing an Allowlist, Where Every CNAME Hop Must Be Allowed
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為淺色" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切換為淺色" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為深色" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換為深色" for="__palette_2" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="跟隨系統設定" type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="跟隨系統設定" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../wiki/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Wiki
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../azure-subnets.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Azure Visual Subnet Calculator
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../about.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  English
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden="">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="魂系架構 Phil's Workspace" class="md-nav__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="../assets/images/logo.svg" alt="logo">
+
+    </a>
+    魂系架構 Phil's Workspace
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../wiki/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wiki
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../azure-subnets.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Azure Visual Subnet Calculator
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../about.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked="">
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    English
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="about.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About the site
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_3">
+        
+          
+          <label class="md-nav__link" for="__nav_5_3" id="__nav_5_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2026.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2025.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2025
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_4">
+        
+          
+          <label class="md-nav__link" for="__nav_5_4" id="__nav_5_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="azure.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    azure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="container.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    container
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="copilot.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    copilot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="linux.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="networking.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sre.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sre
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="index.html" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+                  <span class="md-ellipsis">Back to index</span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="https://avatars.githubusercontent.com/u/5253671" alt="Phil Huang">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://blog.pichuang.com.tw">Phil Huang</a>
+                        
+                      </strong>
+                      <br>
+                      Microsoft Senior Cloud Solution Architect | CNCF Ambassador
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">Metadata</span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"></path></svg>
+                        <time datetime="2026-12-15 00:01:00+08:00" class="md-ellipsis">2026-12-15</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"></path></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="networking.html">networking</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+        
+          
+          
+            
+              
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+          
+            
+          
+        
+        
+  
+
+
+  <nav class="md-tags">
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:wireshark" class="md-tag">wireshark</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:private-endpoint" class="md-tag">private endpoint</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:dns" class="md-tag">dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:azure-dns" class="md-tag">azure dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="../tags.html#tag:azure" class="md-tag">azure</a>
+      
+    
+  </nav>
+
+        
+  
+  
+
+        <div class="book-chapter">02</div>
+        
+        <h1 id="azure-dns-security-policy-part-2-testing-an-allowlist-where-every-cname-hop-must-be-allowed">Azure DNS Security Policy Part 2: Testing an Allowlist, Where Every CNAME Hop Must Be Allowed</h1>
+<div class="admonition danger">
+<p class="admonition-title">Read this first</p>
+<p>Don't choose an allowlist over a blocklist without a long evaluation (3 months or more). If an allowlist misses one domain, a working service stops resolving, and many domains are queried only a few times a year, so a short observation window won't catch them</p>
+</div>
+<p><a href="/en/azure-dns-security-policy.html">Part 1</a> covered how to design a blocklist and what a blocked query looks like on the client, on the wire, and in the logs. It left one question open: what happens if you flip it around, deny everything by default and allow only what is listed? This post is what happened when I turned an allowlist on</p>
+<p>Writing allowlist rules is easy: put a Block for <code>.</code> last and a few Allow rules before it. Once it's on, though, several things aren't clear from the docs, such as what the client actually receives when blocked, which names to allow for a Private Endpoint, and how to query the logs. I used a separate test environment, switched allowlist rules on and off, and compared what the VM, the packets, and the logs showed</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-security-policy/cname-chain-en.svg" data-desc-position="bottom"><img alt="DNS security policy checks the allowlist at every CNAME hop" src="/images/azure-dns-security-policy/cname-chain-en.svg"></a></p>
+<p><strong>Figure 1</strong>: The policy checks every hop in a CNAME chain against the allowlist. If any hop isn't allowed, the response is rewritten as a CNAME to <code>blockpolicy.azuredns.invalid</code></p>
+<!--more-->
+
+<div class="admonition info">
+<p class="admonition-title">Series</p>
+<ul>
+<li><a href="/en/azure-dns-security-policy.html">Part 1: Designing a blocklist, and what a blocked query looks like</a></li>
+<li><a href="/en/azure-dns-security-policy-part-2.html">Part 2: Testing an allowlist, where every CNAME hop must be allowed</a></li>
+</ul>
+</div>
+<p>中文版: <a href="/20261215-azure-dns-security-policy-part-2.html">Azure DNS Security Policy Part 2: 白名單實測，CNAME 鏈每一跳都要放行</a></p>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li>An allowlist is Allow lists plus a final Block for <code>.</code> (priority 65000). Blocked queries return NOERROR with a CNAME to <code>blockpolicy.azuredns.invalid</code>; details are in <a href="/en/azure-dns-security-policy.html">Part 1</a></li>
+<li><strong>Every hop in a CNAME chain must be allowed</strong>. <code>login.microsoftonline.com</code> was allowed, but the next hop <code>login.mso.msidentity.com</code> wasn't, so the query was still blocked</li>
+<li>For a Private Endpoint, allow the public service suffix, such as <code>blob.core.windows.net.</code>. If you allow only the privatelink zone, the public name is blocked at the first hop and the PE is never used</li>
+<li>Domain lists match by hierarchy. <code>example.com.</code> covers every subdomain. <code>*.example.com.</code> makes provisioning fail</li>
+<li>Once Block is on, the VM's own background queries (Defender, OCSP/CRL, Windows Update, and more) are blocked too, so run in Alert mode first</li>
+</ul>
+<h2 id="test-environment">Test environment</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Setting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VNet</td>
+<td>One standalone VNet using Azure-provided DNS (<code>168.63.129.16</code>)</td>
+</tr>
+<tr>
+<td>Azure DNS Private Resolver</td>
+<td>One inbound endpoint</td>
+</tr>
+<tr>
+<td>Private DNS zone</td>
+<td><code>privatelink.blob.core.windows.net</code>, linked to the VNet</td>
+</tr>
+<tr>
+<td>Private Endpoint</td>
+<td>A blob PE for a Storage account</td>
+</tr>
+<tr>
+<td>DNS security policy</td>
+<td>Linked to the VNet, diagnostics sent to Log Analytics</td>
+</tr>
+<tr>
+<td>VM</td>
+<td>Windows Server 2022, no public IP</td>
+</tr>
+</tbody>
+</table>
+<p>The VM kept querying the five names below, each through two paths: directly to <code>168.63.129.16</code>, and through the Private Resolver inbound endpoint:</p>
+<ol>
+<li>The Storage public name <code>&lt;account&gt;.blob.core.windows.net</code></li>
+<li>Its privatelink name <code>&lt;account&gt;.privatelink.blob.core.windows.net</code></li>
+<li><code>login.microsoftonline.com</code></li>
+<li><code>www.example.com</code></li>
+<li>A name that doesn't exist</li>
+</ol>
+<p>The policy rules looked like this, with the Block rule last. Priorities range from 100 to 65000, so I put <code>.</code> at 65000 and left room for rules added later. Sending 65001 is rejected by the API with <code>The DNS security rule priority must have a value between 100 and 65000</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Priority</th>
+<th>Action</th>
+<th>Domain lists</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>r100</td>
+<td>100</td>
+<td>Allow</td>
+<td><code>privatelink.blob.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>r110</td>
+<td>110</td>
+<td>Allow</td>
+<td><code>blob.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>r120</td>
+<td>120</td>
+<td>Allow</td>
+<td><code>login.microsoftonline.com.</code></td>
+</tr>
+<tr>
+<td>r130</td>
+<td>130</td>
+<td>Allow</td>
+<td>Two lists, <code>login.microsoftonline.com.</code> and <code>example.com.</code> (created only in phase F)</td>
+</tr>
+<tr>
+<td>r65000</td>
+<td>65000</td>
+<td>Block</td>
+<td><code>.</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="results-by-phase">Results by phase</h2>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="/images/azure-dns-security-policy/phase-results-en.svg" data-desc-position="bottom"><img alt="Resolution results for each allowlist phase" src="/images/azure-dns-security-policy/phase-results-en.svg"></a></p>
+<p><strong>Figure 2</strong>: Results for the five names under different allowlist combinations</p>
+<p>How to read it: each row is one allowlist combination, and the left column lists the domains that row allows. The final <code>.</code> Block catches every other name. Each column is a name the VM queried, and each cell is the result. A and Z have no Block and serve as controls</p>
+<p>Both paths gave exactly the same results, so the policy behaves the same whether the VM asks Azure DNS directly or goes through the Private Resolver. Rule changes took effect in about 3 seconds, and the VM saw the change within 15 seconds</p>
+<p>Three phases are worth a closer look</p>
+<h3 id="case-1-phase-b-allowed-but-still-blocked">Case 1: Phase B, allowed but still blocked</h3>
+<p><code>login.microsoftonline.com</code> is in r120, yet it was blocked once Block was on. The response shows why:</p>
+<div class="highlight"><span class="filename">Phase B, querying login.microsoftonline.com from the VM</span><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>login.microsoftonline.com  CNAME 60 login.mso.msidentity.com
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>login.mso.msidentity.com   CNAME 60 blockpolicy.azuredns.invalid
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>blockpolicy.azuredns.invalid SOA 60 ns1.azure-dns.com
+</code></pre></div>
+<p>The first hop is allowed, so the policy follows the chain. The second hop, <code>login.mso.msidentity.com</code>, isn't in any Allow list, so it is rewritten to <code>blockpolicy.azuredns.invalid</code> there. This is the CNAME chasing from the docs, applied in the other direction: a Block takes effect along the chain, and an Allow only counts if every hop in the chain is allowed</p>
+<h3 id="case-2-phases-c-and-d-which-name-to-allow-for-a-private-endpoint">Case 2: Phases C and D, which name to allow for a Private Endpoint</h3>
+<p>Many people's first instinct is to allow the privatelink zone, since that's where the PE record lives. Phase C did exactly that, and the public name <code>&lt;account&gt;.blob.core.windows.net</code> was <strong>blocked at the first hop</strong>. The query never reached the privatelink hop, so the PE was useless</p>
+<p>Phase D did the opposite and allowed only <code>blob.core.windows.net.</code>, and the whole chain worked. <code>&lt;account&gt;.privatelink.blob.core.windows.net</code> is itself a subdomain of <code>blob.core.windows.net</code>, so hierarchical matching covers it</p>
+<p>Note that the privatelink name worked in every phase, but not because private DNS zone answers bypass the policy. In phase C it was allowed by r100, and in phase D by r110 through hierarchy. The logs recorded <code>Allow</code> in both</p>
+<h3 id="case-3-phase-f-one-rule-with-two-lists">Case 3: Phase F, one rule with two lists</h3>
+<p>r130 used two lists, <code>login.microsoftonline.com.</code> and <code>example.com.</code>, and <code>www.example.com</code> resolved, so both lists take effect. It also confirms that <code>example.com.</code> covers <code>www.example.com</code></p>
+<p><code>login.microsoftonline.com</code> was still blocked in phase F, for the same reason as Case 1</p>
+<h2 id="turning-on-block-affects-the-vm-itself">Turning on Block affects the VM itself</h2>
+<p>While Block was on, the VM's own background queries were blocked along with my test queries. From <code>DNSQueryLogs</code>, they fell into roughly these groups:</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Blocked names (examples)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Defender for Endpoint</td>
+<td><code>*.endpoint.security.microsoft.com</code>, <code>wdcp</code>-related names</td>
+</tr>
+<tr>
+<td>Certificate revocation (OCSP/CRL)</td>
+<td><code>ocsp.digicert.com</code>, <code>crl3.digicert.com</code>, <code>oneocsp.microsoft.com</code>, <code>crl2.microsoft.com</code></td>
+</tr>
+<tr>
+<td>Telemetry</td>
+<td><code>*.events.data.microsoft.com</code>, <code>settings-win.data.microsoft.com</code></td>
+</tr>
+<tr>
+<td>Windows Update</td>
+<td><code>ctldl.windowsupdate.com</code>, <code>tas02.sls.update.microsoft.com</code></td>
+</tr>
+<tr>
+<td>Time sync</td>
+<td><code>time.windows.com</code></td>
+</tr>
+<tr>
+<td>Machine Configuration</td>
+<td><code>agentserviceapi.guestconfiguration.azure.com</code></td>
+</tr>
+<tr>
+<td>Azure DNS itself</td>
+<td>Reverse lookup of <code>16.129.63.168.in-addr.arpa</code></td>
+</tr>
+</tbody>
+</table>
+<p>This list is only what this one Windows VM queried during the test. Different operating systems, agents, and installed packages will differ, so don't use it as your allowlist</p>
+<h2 id="allowlist-design-rules">Allowlist design rules</h2>
+<ol>
+<li><strong>For Private Link services, allow the public service suffix</strong>, such as <code>blob.core.windows.net.</code> or <code>database.windows.net.</code>. If the privatelink zone is a subdomain of it, it's already covered</li>
+<li><strong>When the privatelink zone isn't under the public suffix, list both</strong>. For example, Key Vault's public names are under <code>vault.azure.net</code>, but its privatelink zone is <code>privatelink.vaultcore.azure.net</code>, a different branch</li>
+<li><strong>For public SaaS, list the whole CNAME chain</strong>. Entra sign-in needs <code>msidentity.com.</code> as well as <code>login.microsoftonline.com.</code>, and the chain may continue through traffic manager and CDN domains such as <code>trafficmanager.net.</code> and <code>akadns.net.</code></li>
+<li><strong>DNS can't tell whose account a name belongs to</strong>. Allowing <code>blob.core.windows.net.</code> lets every Storage account name resolve, not just yours. To limit connections to your own accounts, you still need Azure Firewall, NSGs, or Private Endpoint network policies</li>
+<li><strong>Don't write <code>*.</code>; write the parent domain</strong>. <code>*.example.com.</code> is accepted on PUT, but the domain list's <code>provisioningState</code> ends up <code>Failed</code>. <code>example.com.</code> covers subdomains automatically</li>
+<li><strong>List the OS and agent background queries first</strong>. The table in the previous section is an example. Add them before the allowlist goes live, or confirm that blocking them is acceptable</li>
+<li><strong>Run in Alert mode before going live</strong>. Set the final <code>.</code> rule to Alert first, use <code>DNSQueryLogs</code> to count which names would be blocked, fill in the allowlist, then switch to Block</li>
+</ol>
+<p>An allowlist can also put the Azure DNS Threat Intelligence Block ahead of all Allow rules. When you allow a broad domain like <code>blob.core.windows.net.</code>, any malicious name under it that is on the Threat Intelligence list still gets blocked first</p>
+<p>Comparing rule 5 with the docs' "Wildcard domains are allowed", my reading is that the wildcard the docs mean is hierarchical matching, not the <code>*.</code> syntax</p>
+<h2 id="how-to-order-the-rules">How to order the rules</h2>
+<p>Rules are evaluated from low to high, and the first match wins. So the order of the Allow rules doesn't affect the result. What you need to get right is the two Block rules: Threat Intelligence before every Allow, and <code>.</code> at the end. This is the layout I'd suggest, grouped into bands with one domain list per category, so you can turn a category on or off and trace a log entry back to its category:</p>
+<table>
+<thead>
+<tr>
+<th>Priority</th>
+<th>Action</th>
+<th>What goes there</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100-999</td>
+<td>Allow</td>
+<td>Emergency or temporary allows</td>
+<td>When something breaks at midnight, add it here, then move it to the right band later</td>
+</tr>
+<tr>
+<td>1000</td>
+<td>Block</td>
+<td>Azure DNS Threat Intelligence</td>
+<td>Ahead of the regular Allow rules, so a broad Allow doesn't let malicious names through</td>
+</tr>
+<tr>
+<td>2000-2999</td>
+<td>Allow</td>
+<td>Azure platform and Private Link</td>
+<td>Public service suffixes such as <code>blob.core.windows.net.</code>; privatelink zones outside the suffix also go here</td>
+</tr>
+<tr>
+<td>3000-3999</td>
+<td>Allow</td>
+<td>Identity and management</td>
+<td>Such as <code>login.microsoftonline.com.</code>, <code>msidentity.com.</code>, <code>management.azure.com.</code>, and the domains in their CNAME chains</td>
+</tr>
+<tr>
+<td>4000-4999</td>
+<td>Allow</td>
+<td>OS and agents</td>
+<td>Windows Update, certificate revocation (OCSP/CRL), time sync, Defender, Machine Configuration</td>
+</tr>
+<tr>
+<td>5000-5999</td>
+<td>Allow</td>
+<td>SaaS the business needs</td>
+<td>List the whole CNAME chain for each service</td>
+</tr>
+<tr>
+<td>65000</td>
+<td>Block</td>
+<td><code>.</code></td>
+<td>Deny by default; set it to Alert before going live</td>
+</tr>
+</tbody>
+</table>
+<p>Keep in mind:</p>
+<ul>
+<li>A policy allows at most 100 rules (<a href="https://learn.microsoft.com/azure/dns/dns-security-policy">docs</a>), so use one rule per category with one list each, not one rule per domain</li>
+<li>Because the emergency band sits ahead of Threat Intelligence, names you allow by hand override it. Remember to remove them when you're done</li>
+<li>Putting <code>.</code> at 65000 was tested. So was putting Threat Intelligence ahead of the Allow rules: malicious names under an allowed domain are still blocked</li>
+</ul>
+<h2 id="private-link-domain-lists-security-and-storage">Private Link domain lists: Security and Storage</h2>
+<p>These come from the Commercial tables in <a href="https://learn.microsoft.com/azure/private-link/private-endpoint-dns">Azure Private Endpoint private DNS zone values</a>, following rules 1 and 2 above. List the domains in the "Public DNS zone forwarders" column. If the privatelink zone is under one of them, it's already covered; if not, list both</p>
+<p><strong>Storage</strong></p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Subresource</th>
+<th>privatelink zone</th>
+<th>Public zone</th>
+<th>Put in the list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Storage account</td>
+<td>blob</td>
+<td><code>privatelink.blob.core.windows.net</code></td>
+<td><code>blob.core.windows.net</code></td>
+<td><code>blob.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Storage account</td>
+<td>table</td>
+<td><code>privatelink.table.core.windows.net</code></td>
+<td><code>table.core.windows.net</code></td>
+<td><code>table.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Storage account</td>
+<td>queue</td>
+<td><code>privatelink.queue.core.windows.net</code></td>
+<td><code>queue.core.windows.net</code></td>
+<td><code>queue.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Storage account</td>
+<td>file</td>
+<td><code>privatelink.file.core.windows.net</code></td>
+<td><code>file.core.windows.net</code></td>
+<td><code>file.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Storage account</td>
+<td>web</td>
+<td><code>privatelink.web.core.windows.net</code></td>
+<td><code>web.core.windows.net</code></td>
+<td><code>web.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Data Lake Gen2</td>
+<td>dfs</td>
+<td><code>privatelink.dfs.core.windows.net</code></td>
+<td><code>dfs.core.windows.net</code></td>
+<td><code>dfs.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Azure File Sync</td>
+<td>afs</td>
+<td><code>privatelink.afs.azure.net</code></td>
+<td><code>afs.azure.net</code></td>
+<td><code>afs.azure.net.</code></td>
+</tr>
+<tr>
+<td>Managed Disks</td>
+<td>disks</td>
+<td><code>privatelink.blob.core.windows.net</code></td>
+<td><code>blob.core.windows.net</code></td>
+<td>Same as blob</td>
+</tr>
+<tr>
+<td>Elastic SAN</td>
+<td>volumegroup</td>
+<td><code>privatelink.blob.core.windows.net</code></td>
+<td><code>blob.storage.azure.net</code></td>
+<td><code>blob.storage.azure.net.</code> <strong>and</strong> <code>blob.core.windows.net.</code></td>
+</tr>
+<tr>
+<td>Azure Files (Microsoft.FileShares)</td>
+<td>FileShare</td>
+<td><code>privatelink.file.core.windows.net</code></td>
+<td><code>file.storage.azure.net</code></td>
+<td><code>file.storage.azure.net.</code> <strong>and</strong> <code>file.core.windows.net.</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Security</strong></p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Subresource</th>
+<th>privatelink zone</th>
+<th>Public zone</th>
+<th>Put in the list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key Vault</td>
+<td>vault</td>
+<td><code>privatelink.vaultcore.azure.net</code></td>
+<td><code>vault.azure.net</code>, <code>vaultcore.azure.net</code></td>
+<td><code>vault.azure.net.</code> <strong>and</strong> <code>vaultcore.azure.net.</code></td>
+</tr>
+<tr>
+<td>Key Vault Managed HSM</td>
+<td>managedhsm</td>
+<td><code>privatelink.managedhsm.azure.net</code></td>
+<td><code>managedhsm.azure.net</code></td>
+<td><code>managedhsm.azure.net.</code></td>
+</tr>
+<tr>
+<td>App Configuration</td>
+<td>configurationStores</td>
+<td><code>privatelink.azconfig.io</code></td>
+<td><code>azconfig.io</code></td>
+<td><code>azconfig.io.</code></td>
+</tr>
+<tr>
+<td>Azure Attestation</td>
+<td>standard</td>
+<td><code>privatelink.attest.azure.net</code></td>
+<td><code>attest.azure.net</code></td>
+<td><code>attest.azure.net.</code></td>
+</tr>
+</tbody>
+</table>
+<p>Following the priority table above, both lists go in the 2000-2999 band for Azure platform and Private Link, one list per category:</p>
+<div class="highlight"><span class="filename">dl-storage: Allow, priority 2000</span><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>blob.core.windows.net.
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>table.core.windows.net.
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>queue.core.windows.net.
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>file.core.windows.net.
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>web.core.windows.net.
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>dfs.core.windows.net.
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>afs.azure.net.
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>blob.storage.azure.net.
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>file.storage.azure.net.
+</code></pre></div>
+<div class="highlight"><span class="filename">dl-security: Allow, priority 2010</span><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>vault.azure.net.
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>vaultcore.azure.net.
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>managedhsm.azure.net.
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>azconfig.io.
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>attest.azure.net.
+</code></pre></div>
+<p>Keep in mind:</p>
+<ul>
+<li>List only what you use. Drop <code>web.core.windows.net.</code> if you don't use static websites and <code>blob.storage.azure.net.</code> if you don't use Elastic SAN. A shorter list allows less</li>
+<li>Secondary endpoints such as <code>blob_secondary</code> are named <code>&lt;account&gt;-secondary.blob.core.windows.net</code>, still under <code>blob.core.windows.net</code>, so they need no extra entry</li>
+<li><code>core.windows.net.</code> on one line would cover all six storage types, but it allows more, so I'd list them separately</li>
+<li>For storage accounts <strong>without</strong> a PE (a vendor's account, say), the CNAME chain goes past the privatelink hop to the actual storage cluster name, usually under <code>store.core.windows.net</code>, which isn't under <code>blob.core.windows.net</code>. You'd need <code>store.core.windows.net.</code> as well. Key Vault without a PE also continues down the chain</li>
+<li>These tables are for the commercial cloud only. Azure Government and Azure China use different suffixes; see the matching tables in the docs</li>
+</ul>
+<h2 id="what-i-would-do">What I would do</h2>
+<p>This is my own judgment and may not fit your environment</p>
+<ul>
+<li>Build the allowlist from logs. Turn on diagnostics only, with no rules, for at least 3 months, then group <code>QueryName</code> in <code>DNSQueryLogs</code> by domain suffix before deciding which parent domains to allow</li>
+<li>Use Alert before Block. Once the <code>.</code> Block is on, every unlisted name fails at once, including agents you forgot about. Running Alert for a full cycle first makes a midnight call less likely</li>
+<li>A DNS allowlist only controls resolution and can't stop connections made directly to an IP, so use it together with Azure Firewall or NSGs, not as egress control on its own</li>
+<li>To tell whether a query was blocked and to search the logs, use the methods in <a href="/en/azure-dns-security-policy.html">Part 1</a></li>
+</ul>
+<h2 id="back-to-part-1">Back to Part 1</h2>
+<p>These tests show why the decision tree at the start of <a href="/en/azure-dns-security-policy.html">Part 1</a> only recommends an allowlist when all three answers are "yes": one sign-in service's CNAME chain and one VM's background queries already had to be added entry by entry. Most environments are better off with the Part 1 blocklist, Threat Intelligence plus ccTLDs</p>
+<h2 id="closing-thoughts">Closing thoughts</h2>
+<p>A DNS allowlist sounds like the easiest form of egress control, but most of the work is building the list. CNAME chains, background queries, and the CDN domains behind SaaS were all things I didn't think of at the start</p>
+<p>Thanks to <a href="https://www.linkedin.com/in/linearnyli/">Linear Li</a> and Mat Changchien, who dug into this feature with me for quite a while soon after it came out. Linear Li in particular helped a lot in working out how the feature is meant to be used and where its limits are</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-security-policy">DNS resolver policy overview</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-traffic-log-how-to">Secure and view DNS traffic</a></li>
+<li><a href="https://learn.microsoft.com/azure/private-link/private-endpoint-dns">Azure Private Endpoint private DNS zone values</a></li>
+</ul>
+        
+
+
+
+
+
+
+  
+  
+
+
+        
+  
+
+
+  
+
+
+        
+  <h2 id="__comments">Comments</h2>
+    <script src="https://giscus.app/client.js" data-repo="pichuang/pichuang.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnk3NzkzNTgwNw==" data-category="General" data-category-id="DIC_kwDOBKU0v84CT0Z2" data-mapping="title" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="light" data-lang="zh-TW" crossorigin="anonymous" async="">
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme)
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+    
+      <div class="md-sidebar md-sidebar--secondary book-toc" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            
+
+<nav class="md-nav md-nav--secondary" aria-label="In this chapter">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      In this chapter
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test environment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results-by-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results by phase
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Results by phase">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#case-1-phase-b-allowed-but-still-blocked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case 1: Phase B, allowed but still blocked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-2-phases-c-and-d-which-name-to-allow-for-a-private-endpoint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case 2: Phases C and D, which name to allow for a Private Endpoint
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#case-3-phase-f-one-rule-with-two-lists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Case 3: Phase F, one rule with two lists
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#turning-on-block-affects-the-vm-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Turning on Block affects the VM itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#allowlist-design-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allowlist design rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-order-the-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to order the rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#private-link-domain-lists-security-and-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Private Link domain lists: Security and Storage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-i-would-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What I would do
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#back-to-part-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back to Part 1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#closing-thoughts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Closing thoughts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+          </div>
+        </div>
+      </div>
+    
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+    </div>
+  
+  
+  
+    
+
+
+
+
+
+<div id="analytics-preferences" lang="en">
+  <div class="analytics-preferences-actions">
+    <a href="privacy.html">Privacy notice</a>
+    <button type="button" aria-haspopup="dialog" aria-controls="analytics-preferences-dialog" hidden="">Analytics preferences</button>
+  </div>
+  <div id="analytics-preferences-notice" role="status"></div>
+  <dialog id="analytics-preferences-dialog" class="md-typeset" aria-labelledby="analytics-preferences-title" aria-describedby="analytics-preferences-description analytics-preferences-status">
+    <h2 id="analytics-preferences-title">Analytics preferences</h2>
+    <p id="analytics-preferences-description">This site uses Google Analytics to measure site usage. By default, it doesn't set analytics cookies for visitors in the European Economic Area (EEA), the United Kingdom, or Switzerland.</p>
+    <p id="analytics-preferences-status">Current setting: Use the regional default</p>
+    <form method="dialog" class="analytics-preferences-actions">
+      <button type="submit" value="" autofocus="">Close</button>
+      <button type="submit" value="denied">Don't allow analytics</button>
+      <button type="submit" value="granted">Allow analytics</button>
+    </form>
+    <a href="privacy.html">Privacy notice</a>
+  </dialog>
+</div>
+<script>
+  (() => {
+    const consent = window.blogAnalyticsConsent;
+    const controls = document.getElementById("analytics-preferences");
+    const trigger = controls.querySelector("button");
+    const dialog = controls.querySelector("dialog");
+    const status = document.getElementById("analytics-preferences-status");
+    const notice = document.getElementById("analytics-preferences-notice");
+    // Instant navigation replaces the footer but not the root element.
+    document.documentElement.lang = "en";
+    if (!consent || typeof dialog.showModal !== "function") return;
+
+    const messages = {"default": "Current setting: Use the regional default", "denied": "Current setting: Don\u0027t allow analytics", "granted": "Current setting: Allow analytics"};
+    trigger.addEventListener("click", () => {
+      status.textContent = messages[consent.preference || "default"];
+      // Some browsers do not focus buttons on pointer activation.
+      trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      if (choice === "granted" || choice === "denied") {
+        notice.textContent = consent.setPreference(choice) ? "" : "Your browser couldn\u0027t save your preference. Your choice applies to this page only.";
+      }
+    });
+    dialog.querySelector("a").addEventListener("click", () => dialog.close());
+    trigger.hidden = false;
+  })();
+</script>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/pichuang" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/phil-huang-09b09895" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8c0-14.3 5.7-27.9 15.8-38S39.6 0 53.8 0s27.9 5.7 38 15.8 15.8 23.8 15.8 38c0 29.7-24.1 54.3-53.8 54.3M447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.youtube.com/@pichuang-tw" target="_blank" rel="noopener" title="www.youtube.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://blog.pichuang.com.tw/slides" target="_blank" rel="noopener" title="Slides" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112m-16 432V352c0-8.8 7.2-16 16-16s16 7.2 16 16v160c0 17.7 14.3 32 32 32s32-14.3 32-32V176h128c17.7 0 32-14.3 32-32s-14.3-32-32-32h-16V64h192v192H384v-32h-64v48c0 26.5 21.5 48 48 48h224c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48H368c-26.5 0-48 21.5-48 48v64H197.3c-45.6 0-88.5 21.6-115.6 58.2l-67.4 90.7c-10.5 14.2-7.6 34.2 6.6 44.8s34.2 7.6 44.8-6.6l46.3-62.4V512c0 17.7 14.3 32 32 32s32-14.3 32-32"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["announce.dismiss", "content.code.copy", "content.code.annotate", "navigation.instant", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.path", "navigation.sections", "navigation.indexes", "navigation.expand", "navigation.prune", "navigation.top", "toc.follow", "toc.integrate", "search.suggest", "search.highlight", "header.autohide"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../assets/javascripts/table-code-wrap.js"></script>
+      
+        <script src="../assets/javascripts/bandwidth-calculator.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

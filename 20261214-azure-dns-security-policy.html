@@ -1,0 +1,2805 @@
+<!DOCTYPE html><html lang="zh-Hant" class="no-js"><head>
+    
+  
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Azure DNS security policy 的兩種設計邏輯與決策樹，黑名單用 Azure DNS Threat Intelligence、ccTLD 與其他類別的建議排法，以及被擋的查詢回 NOERROR 加 blockpolicy.azuredns.invalid 時，怎麼用 PowerShell、Wireshark 和 DNSQueryLogs 判斷">
+      
+      
+        <meta name="author" content="pichuang@cloudnative.tw (Phil Huang)">
+      
+      
+        <link rel="canonical" href="https://blog.pichuang.com.tw/20261214-azure-dns-security-policy.html">
+      
+      
+        <link rel="prev" href="20261212-azure-dns-dnssec.html">
+      
+      
+        <link rel="next" href="20261215-azure-dns-security-policy-part-2.html">
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="feed_rss_updated.xml">
+      
+      <link rel="icon" href="assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+  <meta name="color-scheme" content="light dark">
+    
+    
+    
+    
+    
+    
+      
+    
+    
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="魂系架構 Phil's Workspace">
+    <meta property="og:title" content="Azure DNS Security Policy Part 1: 黑名單怎麼設計，被擋的查詢長什麼樣?">
+    <meta property="og:description" content="Azure DNS security policy 的兩種設計邏輯與決策樹，黑名單用 Azure DNS Threat Intelligence、ccTLD 與其他類別的建議排法，以及被擋的查詢回 NOERROR 加 blockpolicy.azuredns.invalid 時，怎麼用 PowerShell、Wireshark 和 DNSQueryLogs 判斷">
+    <meta property="og:url" content="https://blog.pichuang.com.tw/20261214-azure-dns-security-policy.html">
+    <meta property="og:image" content="https://blog.pichuang.com.tw/assets/images/og-azure-dns-security-policy-zh.png">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Azure DNS Security Policy Part 1: 黑名單怎麼設計，被擋的查詢長什麼樣?">
+    <meta name="twitter:description" content="Azure DNS security policy 的兩種設計邏輯與決策樹，黑名單用 Azure DNS Threat Intelligence、ccTLD 與其他類別的建議排法，以及被擋的查詢回 NOERROR 加 blockpolicy.azuredns.invalid 時，怎麼用 PowerShell、Wireshark 和 DNSQueryLogs 判斷">
+    <meta name="twitter:image" content="https://blog.pichuang.com.tw/assets/images/og-azure-dns-security-policy-zh.png">
+      
+      
+      <link rel="alternate" hreflang="zh-Hant" href="https://blog.pichuang.com.tw/20261214-azure-dns-security-policy.html">
+      <link rel="alternate" hreflang="en" href="https://blog.pichuang.com.tw/en/azure-dns-security-policy.html">
+      
+      
+      
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "author": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "dateModified": "2026-12-14T00:01:00+08:00", "datePublished": "2026-12-14T00:01:00+08:00", "description": "Azure DNS security policy \u7684\u5169\u7a2e\u8a2d\u8a08\u908f\u8f2f\u8207\u6c7a\u7b56\u6a39\uff0c\u9ed1\u540d\u55ae\u7528 Azure DNS Threat Intelligence\u3001ccTLD \u8207\u5176\u4ed6\u985e\u5225\u7684\u5efa\u8b70\u6392\u6cd5\uff0c\u4ee5\u53ca\u88ab\u64cb\u7684\u67e5\u8a62\u56de NOERROR \u52a0 blockpolicy.azuredns.invalid \u6642\uff0c\u600e\u9ebc\u7528 PowerShell\u3001Wireshark \u548c DNSQueryLogs \u5224\u65b7", "headline": "Azure DNS Security Policy Part 1: \u9ed1\u540d\u55ae\u600e\u9ebc\u8a2d\u8a08\uff0c\u88ab\u64cb\u7684\u67e5\u8a62\u9577\u4ec0\u9ebc\u6a23?", "image": "https://blog.pichuang.com.tw/assets/images/og-azure-dns-security-policy-zh.png", "inLanguage": "zh-Hant", "mainEntityOfPage": "https://blog.pichuang.com.tw/20261214-azure-dns-security-policy.html", "publisher": {"@type": "Person", "name": "Phil Huang", "url": "https://blog.pichuang.com.tw/"}, "url": "https://blog.pichuang.com.tw/20261214-azure-dns-security-policy.html"}</script>
+  
+
+    
+      
+        <title>Azure DNS Security Policy Part 1: 黑名單怎麼設計，被擋的查詢長什麼樣? - 魂系架構 Phil's Workspace</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/extra.css?v=20261212c">
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+  
+    <script id="analytics-consent">
+        (() => {
+    const storageKey = "slides-analytics-consent";
+    const restrictedRegions = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "IS", "LI", "NO", "GB", "CH",
+    ];
+    const deniedAds = {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ...deniedAds,
+      region: restrictedRegions,
+    });
+    gtag("consent", "default", {
+      analytics_storage: "granted",
+      ...deniedAds,
+    });
+
+    // content_group goes in each page's gtag config call (GA4 ignores it in set()):
+    // the blog in overrides/partials/integrations/analytics/google.html,
+    // the subnet calculator in azure-subnets.html, slides in /slides/.
+
+    function readPreference() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved === "granted" || saved === "denied" ? saved : null;
+      } catch (error) {
+        console.warn("Could not read the analytics preference.", error);
+        return null;
+      }
+    }
+
+    function updateConsent(choice) {
+      gtag("consent", "update", { analytics_storage: choice, ...deniedAds });
+    }
+
+    window.blogAnalyticsConsent = {
+      preference: readPreference(),
+      setPreference(choice) {
+        this.preference = choice;
+        updateConsent(choice);
+        try {
+          localStorage.setItem(storageKey, choice);
+          return true;
+        } catch (error) {
+          console.warn("Could not save the analytics preference.", error);
+          return false;
+        }
+      },
+    };
+    if (window.blogAnalyticsConsent.preference !== null)
+      updateConsent(window.blogAnalyticsConsent.preference);
+  })();
+    </script>
+  
+  
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8MQRY98QB2",{content_group:"blog"}),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8MQRY98QB2",{page_path:t.pathname,content_group:"blog"})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8MQRY98QB2",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+
+    
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+
+  <link href="assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#azure-dns-security-policy-part-1" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="." title="魂系架構 Phil's Workspace" class="md-header__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="assets/images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            魂系架構 Phil's Workspace
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Azure DNS Security Policy Part 1: 黑名單怎麼設計，被擋的查詢長什麼樣?
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為淺色" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切換為淺色" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="切換為深色" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換為深色" for="__palette_2" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom" aria-label="跟隨系統設定" type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="跟隨系統設定" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="wiki/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Wiki
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="azure-subnets.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Azure Visual Subnet Calculator
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="about.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="en/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  English
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden="">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="." title="魂系架構 Phil's Workspace" class="md-nav__button md-logo" aria-label="魂系架構 Phil's Workspace" data-md-component="logo">
+      
+  <img src="assets/images/logo.svg" alt="logo">
+
+    </a>
+    魂系架構 Phil's Workspace
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pichuang/pichuang.github.io" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    blog.pichuang.com.tw
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" checked="">
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Blog
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_2">
+        
+          
+          <label class="md-nav__link" for="__nav_1_2" id="__nav_1_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2026.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2024.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2024
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2023.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2023
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2022.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2022
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2021.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2021
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2020.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2020
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="2019.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2019
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_1_3">
+        
+          
+          <label class="md-nav__link" for="__nav_1_3" id="__nav_1_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_1_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="ansible.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ansible
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="automation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="azure.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    azure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="cncf.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    cncf
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="container.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    container
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="homecloud.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    homecloud
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="kubernetes.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="linux.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="misc.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    misc
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="networking.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="o11y.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    o11y
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="openai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    openai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="openshift.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    openshift
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="personal.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    personal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sla.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sla
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="sustainability.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sustainability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="wiki/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wiki
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="azure-subnets.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Azure Visual Subnet Calculator
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="about.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="en/index.html" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="index.html" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+                  <span class="md-ellipsis">Back to index</span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="https://avatars.githubusercontent.com/u/5253671" alt="Phil Huang">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://blog.pichuang.com.tw">Phil Huang</a>
+                        
+                      </strong>
+                      <br>
+                      Microsoft Senior Cloud Solution Architect | CNCF Ambassador
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">Metadata</span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"></path></svg>
+                        <time datetime="2026-12-14 00:01:00+08:00" class="md-ellipsis">2026-12-14</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"></path></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="networking.html">networking</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+        
+          
+          
+            
+              
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+          
+            
+          
+        
+        
+  
+
+
+  <nav class="md-tags">
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:wireshark" class="md-tag">wireshark</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:private-endpoint" class="md-tag">private endpoint</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:dns" class="md-tag">dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:azure-dns" class="md-tag">azure dns</a>
+      
+    
+      
+      
+      
+      
+        <a href="tags.html#tag:azure" class="md-tag">azure</a>
+      
+    
+  </nav>
+
+        
+  
+  
+
+        <div class="book-chapter">01</div>
+        
+        <h1 id="azure-dns-security-policy-part-1">Azure DNS Security Policy Part 1: 黑名單怎麼設計，被擋的查詢長什麼樣?</h1>
+<div class="admonition danger">
+<p class="admonition-title">先看這段再往下</p>
+<p>請不要在沒有經過長期 (3 個月以上) 評估的情況下，就直接決定採用白名單而不是黑名單。白名單只要漏掉一個網域，正常服務就會解析失敗，而很多網域一年只會被查幾次，短時間的觀察抓不到</p>
+</div>
+<p>高度管制的環境常常會遇到這種要求：VNet 裡的機器只能解析清單上的網域，其他一律不給解析。以前要自己架一台 DNS 伺服器加上 RPZ 才做得到，現在 Azure 有 DNS security policy，掛在 VNet 上就能用預設拒絕 (Deny All) 加白名單的方式管</p>
+<p>不過先說清楚，這種白名單用法極其少見，幾乎都是拿 DNS security policy 當黑名單用，開微軟維護的 Azure DNS Threat Intelligence，再擋掉幾個用不到的國家頂級網域 (ccTLD)，其他照常解析</p>
+<p>黑名單和白名單用的是同一個 policy、同一套規則，但設計邏輯完全相反：黑名單預設放行，只擋已知有問題的名稱；白名單預設拒絕，只放清單上的名稱。所以拆成兩篇：這篇 (Part 1) 講黑名單，以及被擋的查詢在 client、封包和日誌上長什麼樣；<a href="/20261215-azure-dns-security-policy-part-2.html">Part 2</a> 講白名單和實測。開頭先給一個決策樹，幫你判斷該走哪一條</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="images/azure-dns-security-policy/decision-tree.svg" data-desc-position="bottom"><img alt="DNS security policy 黑名單或白名單的決策樹" src="images/azure-dns-security-policy/decision-tree.svg"></a></p>
+<p><strong>圖 1</strong>：先選黑名單還是白名單。三題都回答 "是" 才建議做白名單</p>
+<!--more-->
+
+<div class="admonition info">
+<p class="admonition-title">系列文</p>
+<ul>
+<li><a href="/20261214-azure-dns-security-policy.html">Part 1: 黑名單怎麼設計，被擋的查詢長什麼樣</a></li>
+<li><a href="/20261215-azure-dns-security-policy-part-2.html">Part 2: 白名單實測，CNAME 鏈每一跳都要放行</a> (12/15 發布)</li>
+</ul>
+</div>
+<p>English version: <a href="/en/azure-dns-security-policy.html">Azure DNS Security Policy Part 1: Designing a Blocklist, and What a Blocked Query Looks Like</a></p>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li>大部分情境是當黑名單用：一條 Block 掛 Azure DNS Threat Intelligence，再加一份 ccTLD 清單，不在清單上的照常解析</li>
+<li>白名單是最後一條 <code>.</code> 的 Block 加上 Allow 清單，極其少見，只適合法規要求預設拒絕、而且盤點得出網域清單的環境，放在 <a href="/20261215-azure-dns-security-policy-part-2.html">Part 2</a></li>
+<li>黑名單只要排對一件事：例外的 Allow 放在所有 Block 前面</li>
+<li>被擋的查詢回的是 <strong>NOERROR (rcode 0)</strong>，不是 NXDOMAIN 也不是 SERVFAIL。Answer 是一筆指向 <code>blockpolicy.azuredns.invalid</code> 的 CNAME (TTL 60)，Authority 附一筆 SOA，回應碼也改不了</li>
+<li><code>nslookup</code> 看起來有回答，應用程式卻說找不到主機。用 rcode 篩封包或日誌，找不到被擋的查詢</li>
+<li><code>DNSQueryLogs</code> 的 <code>ResolverPolicyRuleAction</code> 有 <code>Deny</code>、<code>Allow</code>、<code>BilledNoMatch</code> 三種值，要用這個欄位找被擋的查詢。日誌記的是 client 原本查的名稱，不是被擋的那一跳</li>
+</ul>
+<h2 id="_1">先講文件怎麼說</h2>
+<div class="admonition note">
+<p class="admonition-title">名稱</p>
+<p>Portal 和 ARM 的資源類型還是叫 DNS security policy，Microsoft Learn 的概觀頁目前改稱 DNS resolver policy，兩個指的是同一個東西。這篇沿用 DNS security policy</p>
+</div>
+<p>依據 <a href="https://learn.microsoft.com/azure/dns/dns-security-policy">官方文件</a>，一個 policy 由四個東西組成：</p>
+<table>
+<thead>
+<tr>
+<th>元件</th>
+<th>文件的說法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DNS traffic rule</td>
+<td>優先順序 100～65000，數字小的先比對。動作有 Allow、Block、Alert 三種</td>
+</tr>
+<tr>
+<td>DNS domain list</td>
+<td>一條規則可以掛多份清單，至少一份。寫 <code>.</code> 代表所有網域</td>
+</tr>
+<tr>
+<td>Virtual network link</td>
+<td>policy 只管有連結的 VNet，而且只能連同區域的 VNet。一個 VNet 只能連一個 policy</td>
+</tr>
+<tr>
+<td>診斷設定</td>
+<td>日誌可以送 Storage、Log Analytics 或 Event Hubs</td>
+</tr>
+</tbody>
+</table>
+<p>另外有兩句兩種用法都會碰到：</p>
+<ul>
+<li><strong>規則依 DNS 階層比對</strong>：上層網域在優先順序高的規則被放行，子網域就算在後面的規則被擋，也一樣放行</li>
+<li><strong>CNAME 鏈會被追 (chased)</strong>：一條規則套用到 <code>malicious.contoso.com</code>，那麼任何 CNAME 鏈裡出現它的名稱也一樣套用</li>
+</ul>
+<p>文件也寫了 "Wildcard domains are allowed"，但沒說萬用字元要怎麼寫。被擋的時候 client 會收到什麼、日誌長什麼樣，文件也都沒寫，這些放在這篇後半的實測結果</p>
+<h2 id="_2">兩種設計邏輯</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>黑名單 (Part 1)</th>
+<th>白名單 (Part 2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>預設動作</td>
+<td>放行，沒命中規則就照常解析</td>
+<td>拒絕，最後一條 <code>.</code> 的 Block</td>
+</tr>
+<tr>
+<td>清單內容</td>
+<td>已知有問題的網域</td>
+<td>所有需要的網域，含 CNAME 鏈上每一跳</td>
+</tr>
+<tr>
+<td>清單誰維護</td>
+<td>Threat Intelligence 由微軟更新，ccTLD 清單很少變</td>
+<td>自己維護，服務一改 CNAME 就要跟著改</td>
+</tr>
+<tr>
+<td>漏掉一筆的後果</td>
+<td>少擋一個壞網域</td>
+<td>正常服務解析失敗</td>
+</tr>
+<tr>
+<td>日誌主要看</td>
+<td>被擋的 <code>Deny</code>，找可能中毒的主機</td>
+<td>被擋的 <code>Deny</code>，找漏列的網域</td>
+</tr>
+<tr>
+<td>適合</td>
+<td>絕大部分環境</td>
+<td>極少數法規或稽核明確要求 DNS 預設拒絕的環境</td>
+</tr>
+</tbody>
+</table>
+<p>圖 1 的三題就是照這張表問的：</p>
+<ol>
+<li><strong>法規或稽核有沒有要求 DNS 預設拒絕?</strong> 沒有的話，黑名單就夠了，白名單的維護成本不划算</li>
+<li><strong>盤點得出所有需要的網域嗎?</strong> 包括 CNAME 鏈上每一跳，還有 OS 和代理程式自己的背景查詢。盤點不出來就先只開診斷收集日誌，這段時間先用黑名單</li>
+<li><strong>連線層有沒有 Azure Firewall 或 NSG 管出口?</strong> DNS 白名單只管解析，直接用 IP 連的流量它管不到。連線層沒有管制的話，先補那一層</li>
+</ol>
+<h2 id="_3">黑名單：預設放行、只擋已知的壞名稱</h2>
+<p>黑名單的想法很單純：只擋已知有問題的名稱，其他照常解析，不用盤點白名單，也不太會誤傷正常服務。我會從兩份清單開始</p>
+<h3 id="azure-dns-threat-intelligence">Azure DNS Threat Intelligence</h3>
+<p>這是微軟管理的網域清單 (managed domain list)，文件也叫它 Threat intelligence feed，內容是 <a href="https://www.microsoft.com/msrc">Microsoft Security Response Center (MSRC)</a> 掌握的惡意網域，微軟在背景持續更新。用法跟一般的網域清單一樣，新增一條 DNS traffic rule，在 DNS Domain Lists 選 <strong>Azure DNS threat intel</strong>，再選動作和優先順序就好 (<a href="https://learn.microsoft.com/azure/dns/dns-traffic-log-how-to">文件</a>)。用 API 或 IaC 設定時，它的值是 <code>AzureDnsThreatIntel</code> (<a href="https://learn.microsoft.com/javascript/api/@azure/arm-dnsresolver/knownmanageddomainlist">API 參考</a>)</p>
+<p>它的好處是不用自己維護。中毒的主機只要去解析已知的 C2 或釣魚網域，在 DNS 這一層就會被擋或被記下來，日誌裡也看得到是哪一台 VM 查的</p>
+<h3 id="cctld">擋 ccTLD</h3>
+<p>很多環境根本不會連到某些國家的網站，這時候就可以建一份網域清單，把那些國家頂級網域寫進去，例如 <code>xx.</code>、<code>yy.</code> (自己換成要擋的 ccTLD)。依照前面講的階層比對，寫 <code>xx.</code> 就會涵蓋底下所有名稱，不用也不能寫 <code>*.xx.</code></p>
+<p>這邊有兩個要注意的地方：</p>
+<ul>
+<li><strong>CNAME 鏈也會被擋</strong>。正常網域如果 CNAME 到某個 ccTLD 底下的 CDN，或鏈上任何一跳落在被擋的 ccTLD，整個查詢一樣會被擋</li>
+<li><strong>雲端服務的國家版網域</strong>。部分雲端服務在特定國家有獨立營運的版本，端點用的是那個國家的 ccTLD，擋掉就連不到。真的有在用的話，在前面加一條 Allow 放行</li>
+</ul>
+<h3 id="_4">其他可以考慮的類別</h3>
+<p>除了上面兩份，下面幾類我也會建議評估。這段是依經驗整理的建議，除了 DoH 那兩個網域有放進上面的測試，其他都沒有實測，例子也只是起頭，實際名單要用自己的 <code>DNSQueryLogs</code> 確認環境裡沒人在用</p>
+<p>建議優先考慮的：</p>
+<table>
+<thead>
+<tr>
+<th>類別</th>
+<th>為什麼擋</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>公共 DoH／DoT 解析器</td>
+<td>VM 或瀏覽器改走 DNS over HTTPS 的話，查詢根本不經過 policy，整個黑名單就被繞過</td>
+<td><code>dns.google.</code>、<code>cloudflare-dns.com.</code>、<code>dns.quad9.net.</code>、<code>doh.opendns.com.</code></td>
+</tr>
+<tr>
+<td>通道／反向代理服務</td>
+<td>常被拿來對外開後門或送出資料，正式環境很少需要</td>
+<td><code>ngrok.io.</code>、<code>ngrok-free.app.</code>、<code>trycloudflare.com.</code>、<code>loca.lt.</code></td>
+</tr>
+<tr>
+<td>動態 DNS (DDNS)</td>
+<td>C2 很常用，企業環境幾乎用不到</td>
+<td><code>duckdns.org.</code>、<code>ddns.net.</code>、<code>hopto.org.</code>、<code>dynu.com.</code></td>
+</tr>
+<tr>
+<td>濫用率高的頂級網域</td>
+<td>註冊便宜或曾經免費，釣魚和惡意網域的比例高</td>
+<td><code>zip.</code>、<code>mov.</code> (容易跟副檔名混淆)、Freenom 系的 <code>tk.</code>、<code>ml.</code>、<code>ga.</code>、<code>cf.</code>、<code>gq.</code></td>
+</tr>
+</tbody>
+</table>
+<p>看組織政策決定的：</p>
+<ul>
+<li>遠端桌面工具，例如 <code>anydesk.com.</code>、<code>teamviewer.com.</code>。沒有核准使用的話可以擋，不然很容易變成繞過管控的後門</li>
+<li>匿名檔案分享和貼文網站，例如 <code>pastebin.com.</code>、<code>transfer.sh.</code>、<code>file.io.</code>，常被拿來放第二階段的惡意程式或送出資料</li>
+<li>挖礦礦池，名單變動很快，靠 Azure DNS Threat Intelligence 涵蓋可能比自己維護省事</li>
+<li>未核准的 SaaS 或生成式 AI 服務，這比較偏資料外洩治理，DNS 只能整個網域擋，做不到細的控管</li>
+</ul>
+<p>這邊要注意的是：</p>
+<ul>
+<li>DNS 黑名單只擋解析。直接用 IP 連，或是改用 DoH 走 443，它都管不到，所以 DoH 那一類要搭配 Azure Firewall 或 NSG 一起擋出口</li>
+<li>有 Azure Firewall Premium 的話，它的 Web Categories 已經涵蓋不少上面的類別。DNS security policy 比較像是更早、更便宜的一層，順便多了 VNet 層的查詢日誌</li>
+<li>頂級網域那一類擋下去，CNAME 鏈中途經過的正常服務也會一起被擋，更需要先跑 Alert</li>
+</ul>
+<h3 id="_5">規則的優先順序怎麼排</h3>
+<p>黑名單只有一條 Allow，其他都是 Block。Block 彼此之間的先後不影響結果，反正命中哪一條都是擋，真正要排對的只有一件事：例外的 Allow 要在所有 Block 前面。下面是我建議的排法，跟 <a href="/20261215-azure-dns-security-policy-part-2.html">Part 2</a> 的白名單一樣用區段分組，每一類一份網域清單，之後要單獨關掉某一類、或從日誌回推是哪一類比較方便：</p>
+<table>
+<thead>
+<tr>
+<th>優先順序</th>
+<th>動作</th>
+<th>放什麼</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100～999</td>
+<td>Allow</td>
+<td>例外</td>
+<td>會被下面幾條擋到、但確定要用的網域</td>
+</tr>
+<tr>
+<td>1000</td>
+<td>Block</td>
+<td>Azure DNS Threat Intelligence</td>
+<td>微軟維護，不用自己更新</td>
+</tr>
+<tr>
+<td>2000～2999</td>
+<td>Block</td>
+<td>DoH／DoT 解析器</td>
+<td>不擋的話整個黑名單可以被繞過</td>
+</tr>
+<tr>
+<td>3000～3999</td>
+<td>Block</td>
+<td>通道服務、動態 DNS</td>
+<td>ngrok、trycloudflare、DDNS 這類</td>
+</tr>
+<tr>
+<td>4000～4999</td>
+<td>Block</td>
+<td>ccTLD、濫用率高的頂級網域</td>
+<td>誤傷機率最高的一類，CNAME 鏈也會被擋</td>
+</tr>
+<tr>
+<td>5000～5999</td>
+<td>Block</td>
+<td>依組織政策決定的類別</td>
+<td>遠端桌面、匿名檔案分享、未核准的 SaaS</td>
+</tr>
+</tbody>
+</table>
+<p>新加一類的時候，先把那一條設成 Alert，跑一段時間看日誌，確認沒有誤傷再改成 Block。一個 policy 最多 100 條規則，所以一樣是一類一條，不是一個網域一條</p>
+<p>我另外開了一個測試環境，用簡化版的規則實際跑過：例外 100 放 <code>github.io.</code>、Threat Intelligence 200、ccTLD 300 放 <code>io.</code>、DoH 400 放 <code>dns.google.</code> 和 <code>cloudflare-dns.com.</code>。數字和上表不同，但例外一樣排在所有 Block 前面，Block 之間的順序本來就不影響結果。從 VM 用 <code>dig</code> 查的結果：</p>
+<table>
+<thead>
+<tr>
+<th>查詢</th>
+<th>命中的規則</th>
+<th>結果</th>
+<th><code>DNSQueryLogs</code> 的 Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pages.github.io</code></td>
+<td>100 例外</td>
+<td>拿到 A 記錄</td>
+<td><code>Allow</code></td>
+</tr>
+<tr>
+<td><code>socket.io</code>、<code>www.socket.io</code></td>
+<td>300 ccTLD</td>
+<td>CNAME 指向 <code>blockpolicy.azuredns.invalid</code></td>
+<td><code>Deny</code></td>
+</tr>
+<tr>
+<td><code>dns.google</code>、<code>cloudflare-dns.com</code></td>
+<td>400 DoH</td>
+<td>CNAME 指向 <code>blockpolicy.azuredns.invalid</code></td>
+<td><code>Deny</code></td>
+</tr>
+<tr>
+<td><code>www.example.com</code>、<code>www.microsoft.com</code></td>
+<td>沒有命中</td>
+<td>正常解析</td>
+<td><code>BilledNoMatch</code></td>
+</tr>
+</tbody>
+</table>
+<p>幾個重點：</p>
+<ul>
+<li>例外那條 Allow 的優先順序比 ccTLD 的 Block 高，所以 <code>pages.github.io</code> 照樣解析，<code>io.</code> 底下其他名稱都被擋</li>
+<li>沒有 <code>.</code> 那條 Block，沒命中的查詢就照常解析，日誌記成 <code>BilledNoMatch</code></li>
+<li>Azure DNS Threat Intelligence 那條規則用 API <code>2025-10-01-preview</code> 的 <code>managedDomainLists: ["AzureDnsThreatIntel"]</code> 可以建立成功。但我手上沒有一定在清單裡的測試網域，拿 <code>smartscreentestratings2.net</code>、<code>testsafebrowsing.appspot.com</code> 這類安全產品的測試網域去查，都沒有被擋，所以它實際擋了哪些網域，這次沒辦法驗證</li>
+</ul>
+<p>跟白名單最大的差別是最後<strong>沒有</strong> <code>.</code> 那條 Block。沒有命中任何規則的查詢照常解析，在 <code>DNSQueryLogs</code> 裡會記成 <code>BilledNoMatch</code></p>
+<p>被擋時 client 收到什麼、要怎麼查，放在下一節</p>
+<div class="admonition warning">
+<p class="admonition-title">被擋時的回應碼不能改</p>
+<p>官方文件的 PowerShell 範例在建立 Block 規則時帶了 <code>-ActionBlockResponseCode "SERVFAIL"</code>，看起來回應碼可以指定。實測結果是改不了：</p>
+<ul>
+<li><code>blockResponseCode</code> 只有舊的 API <code>2023-07-01-preview</code> 收，<a href="https://learn.microsoft.com/azure/templates/microsoft.network/change-log/dnsresolverpolicies/dnssecurityrules">API 變更紀錄</a>寫明 GA 版 <code>2025-05-01</code> 已經把它拿掉</li>
+<li>用 <code>2023-07-01-preview</code> 建一條 <code>blockResponseCode: SERVFAIL</code> 的 Block，PUT 成功，但查詢被擋時一樣回 NOERROR 加 CNAME，CNAME 鏈中途被擋也一樣</li>
+<li>用舊 API 讀回來，連沒有設這個參數的 Block 規則也顯示 <code>SERVFAIL</code>，用 GA 版讀則完全沒有這個欄位</li>
+<li><code>DNSQueryLogs</code> 裡這些查詢的 <code>ResponseCode</code> 都是 0</li>
+</ul>
+<p>所以目前被擋的回應就是 NOERROR 加 CNAME，監控和排錯都照這個設計</p>
+</div>
+<h2 id="_6">被擋的查詢長什麼樣</h2>
+<p>黑名單和白名單擋下來的回應是同一套機制，上面黑名單測試看到的也是 NOERROR 加 CNAME。下面的輸出來自 <a href="/20261215-azure-dns-security-policy-part-2.html">Part 2</a> 白名單實測的環境，內文提到的階段 (A～F) 和 Case 1～3 是 Part 2 的編號</p>
+<h3 id="client">被擋的時候 client 看到什麼</h3>
+<p>這是我覺得最容易誤判的地方。被擋的回應長這樣：</p>
+<div class="highlight"><span class="filename">Resolve-DnsName www.example.com，階段 B</span><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Name                           Type   TTL   Section    NameHost
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>----                           ----   ---   -------    --------
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>www.example.com                CNAME  59    Answer     blockpolicy.azuredns.invalid
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>Name                   : blockpolicy.azuredns.invalid
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>QueryType              : SOA
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>TTL                    : 60
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>Section                : Authority
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>...omit...
+</code></pre></div>
+<p><code>nslookup</code> 和 <code>Resolve-DnsName</code> 都會正常回東西，看起來像是有解析到，但答案裡沒有 A 記錄。換成應用程式就全部失敗了：</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>看到的訊息</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nslookup</code>／<code>Resolve-DnsName</code></td>
+<td>有回答，CNAME 指向 <code>blockpolicy.azuredns.invalid</code>，沒有 A 記錄</td>
+</tr>
+<tr>
+<td><code>ping</code></td>
+<td><code>could not find host</code></td>
+</tr>
+<tr>
+<td><code>curl</code></td>
+<td><code>curl: (6) Could not resolve host</code></td>
+</tr>
+<tr>
+<td><code>Invoke-WebRequest</code></td>
+<td><code>The remote name could not be resolved</code></td>
+</tr>
+<tr>
+<td><code>Test-NetConnection</code></td>
+<td><code>Name resolution of ... failed</code></td>
+</tr>
+<tr>
+<td><code>ipconfig /displaydns</code></td>
+<td>快取裡看得到這筆 CNAME，60 秒後過期</td>
+</tr>
+</tbody>
+</table>
+<p>所以使用者回報的會是 "nslookup 有東西，但程式說找不到主機"。看到答案裡出現 <code>blockpolicy.azuredns.invalid</code>，就是被 policy 擋了，不用懷疑網路。<code>.invalid</code> 是 <a href="https://www.rfc-editor.org/rfc/rfc6761">RFC 6761</a> 保留的頂級網域，永遠解析不到，我猜 Azure 選它當記號就是這個原因</p>
+<p>另外 TTL 是 60 秒，白名單補上之後，client 最多要等一分鐘快取過期才會恢復，Windows 可以 <code>ipconfig /flushdns</code> 直接清掉</p>
+<h3 id="powershell">用 PowerShell 快速判斷</h3>
+<p>在 Windows 上要馬上知道一個名稱是不是被擋，就看答案裡有沒有一筆 CNAME 指向 <code>blockpolicy.azuredns.invalid</code>。那筆記錄的 <code>Name</code> 就是 CNAME 鏈上被擋的那一跳，剛好補上 <code>DNSQueryLogs</code> 看不出是哪一跳的問題</p>
+<p>查單一名稱，有輸出就是被擋了：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">Resolve-DnsName</span> <span class="n">login</span><span class="p">.</span><span class="n">microsoftonline</span><span class="p">.</span><span class="n">com</span> <span class="n">-Type</span> <span class="n">A</span> <span class="n">-DnsOnly</span> <span class="p">|</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  <span class="nb">Where-Object</span> <span class="p">{</span> <span class="nv">$_</span><span class="p">.</span><span class="nb">Type </span><span class="o">-eq</span> <span class="s1">'CNAME'</span> <span class="o">-and</span> <span class="nv">$_</span><span class="p">.</span><span class="n">NameHost</span> <span class="o">-like</span> <span class="s1">'blockpolicy.azuredns.invalid*'</span> <span class="p">}</span> <span class="p">|</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  <span class="nb">Select-Object</span> <span class="n">Name</span><span class="p">,</span> <span class="n">NameHost</span><span class="p">,</span> <span class="n">TTL</span>
+</code></pre></div>
+<p><code>Name</code> 如果是 <code>login.mso.msidentity.com</code>，就代表第一跳有放行，是第二跳沒放行</p>
+<p>一次查多個名稱：</p>
+<div class="highlight"><span class="filename">Test-DnsBlocked</span><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">function</span> <span class="nb">Test-DnsBlocked</span> <span class="p">{</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="k">param</span><span class="p">([</span><span class="k">Parameter</span><span class="p">(</span><span class="k">Mandatory</span><span class="p">,</span> <span class="k">ValueFromPipeline</span><span class="p">)]</span><span class="no">[string]</span><span class="nv">$Name</span><span class="p">)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="k">process</span> <span class="p">{</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>        <span class="nv">$r</span> <span class="p">=</span> <span class="nb">Resolve-DnsName</span> <span class="nv">$Name</span> <span class="n">-Type</span> <span class="n">A</span> <span class="n">-DnsOnly</span> <span class="n">-ErrorAction</span> <span class="n">SilentlyContinue</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        <span class="nv">$hit</span> <span class="p">=</span> <span class="nv">$r</span> <span class="p">|</span> <span class="nb">Where-Object</span> <span class="p">{</span> <span class="nv">$_</span><span class="p">.</span><span class="nb">Type </span><span class="o">-eq</span> <span class="s1">'CNAME'</span> <span class="o">-and</span> <span class="nv">$_</span><span class="p">.</span><span class="n">NameHost</span> <span class="o">-like</span> <span class="s1">'blockpolicy.azuredns.invalid*'</span> <span class="p">}</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        <span class="no">[pscustomobject]</span><span class="p">@{</span> <span class="n">Name</span> <span class="p">=</span> <span class="nv">$Name</span><span class="p">;</span> <span class="n">Blocked</span> <span class="p">=</span> <span class="no">[bool]</span><span class="nv">$hit</span><span class="p">;</span> <span class="n">BlockedAt</span> <span class="p">=</span> <span class="nv">$hit</span><span class="p">.</span><span class="n">Name</span> <span class="p">}</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="p">}</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">}</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="s1">'login.microsoftonline.com'</span><span class="p">,</span> <span class="s1">'www.example.com'</span> <span class="p">|</span> <span class="nb">Test-DnsBlocked</span>
+</code></pre></div>
+<p><code>Blocked</code> 是 <code>True</code> 的就是被擋，<code>BlockedAt</code> 是被擋的那一跳</p>
+<p>看這台機器最近被擋過哪些名稱，從 DNS 快取撈，因為 TTL 是 60 秒，只看得到最近一分鐘內的：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">Get-DnsClientCache</span> <span class="p">|</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  <span class="nb">Where-Object</span> <span class="p">{</span> <span class="nv">$_</span><span class="p">.</span><span class="n">Data</span> <span class="o">-like</span> <span class="s1">'blockpolicy.azuredns.invalid*'</span> <span class="p">}</span> <span class="p">|</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>  <span class="nb">Select-Object</span> <span class="n">Entry</span><span class="p">,</span> <span class="n">Name</span><span class="p">,</span> <span class="n">TimeToLive</span>
+</code></pre></div>
+<p><code>-DnsOnly</code> 是讓結果不混進 LLMNR、NetBIOS。白名單補好之後想馬上重測，先跑 <code>Clear-DnsClientCache</code></p>
+<h3 id="wireshark">用 Wireshark 看</h3>
+<p>被擋的查詢就是一個查詢、一個回應，沒有重送。重點欄位如下：</p>
+<div class="highlight"><span class="filename">原始 UDP 回應的 flags (階段 F)</span><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>www.bing.com               rcode=0 AA=0 TC=0 RA=1 answers=1 authority=1
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>login.microsoftonline.com  rcode=0 AA=0 TC=0 RA=1 answers=2 authority=1
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>www.example.com            rcode=0 AA=0 TC=0 RA=1 answers=2 authority=0
+</code></pre></div>
+<ul>
+<li><code>rcode=0</code> 就是 No error。被擋的 <code>www.bing.com</code> 和放行的 <code>www.example.com</code> 在 rcode 上完全分不出來</li>
+<li>被擋的回應 <code>authority=1</code>，那筆就是 SOA：<code>ns1.azure-dns.com</code>、responsible mailbox <code>support.azure.com</code>、serial <code>1000</code>、minimum TTL 60</li>
+<li>CNAME 鏈中途被擋時 Answer 會有多筆，最後一筆才指到 <code>.invalid</code>，像上面的 <code>login.microsoftonline.com</code> 就是 <code>answers=2</code></li>
+</ul>
+<p>所以 Wireshark 的篩選要這樣下：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>dns.cname == "blockpolicy.azuredns.invalid"
+</code></pre></div>
+<p>用 <code>dns.flags.rcode != 0</code> 是找不到的</p>
+<div class="admonition tip">
+<p class="admonition-title">pktmon 的封包會重複</p>
+<p>在 Windows 上用 <code>pktmon</code> 抓，<code>.etl</code> 轉成 <code>.pcapng</code> 之後，同一個封包會在不同的網路元件各記一次，這次每個封包都出現 4 次。用 Wireshark 看之前，先篩出單一元件，不然會以為 DNS 一直在重送</p>
+</div>
+<h3 id="dnsquerylogs">用 DNSQueryLogs 查</h3>
+<p>policy 的診斷送到 Log Analytics 之後，會寫進 <code>DNSQueryLogs</code> 這張表。這邊有幾個欄位要特別看：</p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>實測看到的值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ResolverPolicyRuleAction</code></td>
+<td>被擋是 <code>Deny</code>，放行是 <code>Allow</code>，沒有命中任何規則是 <code>BilledNoMatch</code></td>
+</tr>
+<tr>
+<td><code>ResponseCode</code></td>
+<td>被擋的查詢也是 <code>0</code>，跟封包一致</td>
+</tr>
+<tr>
+<td><code>QueryName</code></td>
+<td>client 原本查的名稱，不是被擋的那一跳</td>
+</tr>
+<tr>
+<td><code>ResolutionPath</code></td>
+<td>privatelink 名稱是 <code>PrivateDnsResolution</code>，公有名稱是 <code>PublicResolution</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>BilledNoMatch</code> 的意思是有經過 policy 但沒有任何規則命中，所以階段 A 沒開 Block 的時候，不在白名單上的名稱全部都記成 <code>BilledNoMatch</code>。開了 <code>.</code> 的 Block 之後，所有查詢一定會命中某條規則，就只會剩 <code>Allow</code> 和 <code>Deny</code></p>
+<p>找被擋的查詢就用 Action 篩：</p>
+<div class="highlight"><span class="filename">最近一小時被擋的名稱</span><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">DNSQueryLogs</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="p">|</span><span class="w"> </span><span class="k">where</span><span class="w"> </span><span class="n">TimeGenerated</span><span class="w"> </span><span class="p">&gt;</span><span class="w"> </span><span class="n">ago</span><span class="p">(</span><span class="mi">1</span><span class="n">h</span><span class="p">)</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="p">|</span><span class="w"> </span><span class="k">where</span><span class="w"> </span><span class="n">ResolverPolicyRuleAction</span><span class="w"> </span><span class="p">==</span><span class="w"> </span><span class="s">"Deny"</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">|</span><span class="w"> </span><span class="k">summarize</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="k">count</span><span class="p">()</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="n">QueryName</span><span class="p">,</span><span class="w"> </span><span class="n">SourceIpAddress</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">|</span><span class="w"> </span><span class="k">order</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="n">desc</span>
+</code></pre></div>
+<p>這邊有個坑，日誌只記 client 原本查的名稱。Case 1 的 <code>login.microsoftonline.com</code> 本身有放行，日誌還是記成 <code>Deny</code>，它不會告訴你是鏈上哪一跳被擋。看到放行過的名稱出現 <code>Deny</code>，就自己用 <code>Resolve-DnsName</code> 或 <code>dig</code> 追一下 CNAME 鏈，找出沒放行的那一跳</p>
+<p><code>ResolutionPath</code> 倒是可以幫忙判斷 PE 的問題。階段 C 的公有 blob 名稱記成 <code>Deny</code> 加 <code>PublicResolution</code>，代表它在第一跳就被擋下，根本沒走到 private DNS zone</p>
+<h2 id="_7">如果是我會怎麼做</h2>
+<p>下面是個人主觀判斷，可能不適用於你的環境</p>
+<ul>
+<li>照圖 1 走。大部分環境我會先做黑名單：Azure DNS Threat Intelligence 加 ccTLD，成本低、誤傷少。白名單只留給法規或稽核明確要求預設拒絕的環境</li>
+<li>新類別先 Alert。黑名單加新的一類之前，先設成 Alert 跑一段時間，用 <code>DNSQueryLogs</code> 確認沒有誤傷再改成 Block</li>
+<li>監控改看 Action。現有監控如果是靠 NXDOMAIN 或 SERVFAIL 判斷 DNS 有問題，這個 policy 擋下來的查詢它完全看不到</li>
+<li>先跟使用者講好症狀："nslookup 有東西但程式連不上"，看到 <code>blockpolicy.azuredns.invalid</code> 就是被 policy 擋了，直接開單調整清單，不要先去查防火牆</li>
+</ul>
+<h2 id="_8">下一篇</h2>
+<p>黑名單預設放行，誤傷的機會不大。如果反過來，預設全部拒絕、只放清單上的，事情就多了：CNAME 鏈每一跳都要放行、Private Endpoint 要放哪個名稱、VM 自己的背景查詢也會被擋。這些放在 <a href="/20261215-azure-dns-security-policy-part-2.html">Part 2: 白名單實測</a>，上面 "被擋的查詢長什麼樣" 那一節的輸出也都來自那個測試環境</p>
+<h2 id="_9">文後感謝</h2>
+<p>最後要感謝 <a href="https://www.linkedin.com/in/linearnyli/">Linear Li</a> 和 Mat Changchien，這個功能剛出來沒多久的時候，陪我一起研究了好一陣子。尤其是 Linear Li，幫了相當大的忙，協助我釐清這個功能的使用方式和限制</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-security-policy">DNS resolver policy overview</a></li>
+<li><a href="https://learn.microsoft.com/azure/dns/dns-traffic-log-how-to">Secure and view DNS traffic</a></li>
+<li><a href="https://learn.microsoft.com/javascript/api/@azure/arm-dnsresolver/knownmanageddomainlist">KnownManagedDomainList (AzureDnsThreatIntel)</a></li>
+<li><a href="https://learn.microsoft.com/azure/templates/microsoft.network/change-log/dnsresolverpolicies/dnssecurityrules">API version change log for dnsResolverPolicies/dnsSecurityRules</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6761">RFC 6761: Special-Use Domain Names</a></li>
+</ul>
+        
+
+
+
+
+
+
+  
+  
+
+
+        
+  
+
+
+  
+
+
+        
+  <h2 id="__comments">Comments</h2>
+    <script src="https://giscus.app/client.js" data-repo="pichuang/pichuang.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnk3NzkzNTgwNw==" data-category="General" data-category-id="DIC_kwDOBKU0v84CT0Z2" data-mapping="title" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="light" data-lang="zh-TW" crossorigin="anonymous" async="">
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme)
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+    
+      <div class="md-sidebar md-sidebar--secondary book-toc" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            
+
+<nav class="md-nav md-nav--secondary" aria-label="本章內容">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      本章內容
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        先講文件怎麼說
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        兩種設計邏輯
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        黑名單：預設放行、只擋已知的壞名稱
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="黑名單：預設放行、只擋已知的壞名稱">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#azure-dns-threat-intelligence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Azure DNS Threat Intelligence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cctld" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        擋 ccTLD
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其他可以考慮的類別
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        規則的優先順序怎麼排
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        被擋的查詢長什麼樣
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="被擋的查詢長什麼樣">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#client" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        被擋的時候 client 看到什麼
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#powershell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用 PowerShell 快速判斷
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wireshark" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用 Wireshark 看
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dnsquerylogs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用 DNSQueryLogs 查
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如果是我會怎麼做
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        下一篇
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        文後感謝
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+          </div>
+        </div>
+      </div>
+    
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+    </div>
+  
+  
+  
+    
+
+
+
+
+
+<div id="analytics-preferences" lang="zh-TW">
+  <div class="analytics-preferences-actions">
+    <a href="privacy.html">隱私說明</a>
+    <button type="button" aria-haspopup="dialog" aria-controls="analytics-preferences-dialog" hidden="">分析偏好</button>
+  </div>
+  <div id="analytics-preferences-notice" role="status"></div>
+  <dialog id="analytics-preferences-dialog" class="md-typeset" aria-labelledby="analytics-preferences-title" aria-describedby="analytics-preferences-description analytics-preferences-status">
+    <h2 id="analytics-preferences-title">分析偏好</h2>
+    <p id="analytics-preferences-description">本站使用 Google Analytics 統計瀏覽情形。對於歐洲經濟區（EEA，包含歐盟）、英國和瑞士的訪客，本站預設不寫入分析 Cookie。</p>
+    <p id="analytics-preferences-status">目前狀態：使用地區預設值</p>
+    <form method="dialog" class="analytics-preferences-actions">
+      <button type="submit" value="" autofocus="">關閉</button>
+      <button type="submit" value="denied">不允許統計</button>
+      <button type="submit" value="granted">允許統計</button>
+    </form>
+    <a href="privacy.html">隱私說明</a>
+  </dialog>
+</div>
+<script>
+  (() => {
+    const consent = window.blogAnalyticsConsent;
+    const controls = document.getElementById("analytics-preferences");
+    const trigger = controls.querySelector("button");
+    const dialog = controls.querySelector("dialog");
+    const status = document.getElementById("analytics-preferences-status");
+    const notice = document.getElementById("analytics-preferences-notice");
+    // Instant navigation replaces the footer but not the root element.
+    document.documentElement.lang = "zh-Hant";
+    if (!consent || typeof dialog.showModal !== "function") return;
+
+    const messages = {"default": "\u76ee\u524d\u72c0\u614b\uff1a\u4f7f\u7528\u5730\u5340\u9810\u8a2d\u503c", "denied": "\u76ee\u524d\u72c0\u614b\uff1a\u4e0d\u5141\u8a31\u7d71\u8a08", "granted": "\u76ee\u524d\u72c0\u614b\uff1a\u5141\u8a31\u7d71\u8a08"};
+    trigger.addEventListener("click", () => {
+      status.textContent = messages[consent.preference || "default"];
+      // Some browsers do not focus buttons on pointer activation.
+      trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.returnValue = "";
+      if (choice === "granted" || choice === "denied") {
+        notice.textContent = consent.setPreference(choice) ? "" : "\u700f\u89bd\u5668\u672a\u80fd\u5132\u5b58\u4f60\u7684\u504f\u597d\u3002\u9019\u6b21\u9078\u64c7\u53ea\u6703\u5957\u7528\u5728\u76ee\u524d\u9801\u9762\u3002";
+      }
+    });
+    dialog.querySelector("a").addEventListener("click", () => dialog.close());
+    trigger.hidden = false;
+  })();
+</script>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/pichuang" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/phil-huang-09b09895" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8c0-14.3 5.7-27.9 15.8-38S39.6 0 53.8 0s27.9 5.7 38 15.8 15.8 23.8 15.8 38c0 29.7-24.1 54.3-53.8 54.3M447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.youtube.com/@pichuang-tw" target="_blank" rel="noopener" title="www.youtube.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://blog.pichuang.com.tw/slides" target="_blank" rel="noopener" title="Slides" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112m-16 432V352c0-8.8 7.2-16 16-16s16 7.2 16 16v160c0 17.7 14.3 32 32 32s32-14.3 32-32V176h128c17.7 0 32-14.3 32-32s-14.3-32-32-32h-16V64h192v192H384v-32h-64v48c0 26.5 21.5 48 48 48h224c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48H368c-26.5 0-48 21.5-48 48v64H197.3c-45.6 0-88.5 21.6-115.6 58.2l-67.4 90.7c-10.5 14.2-7.6 34.2 6.6 44.8s34.2 7.6 44.8-6.6l46.3-62.4V512c0 17.7 14.3 32 32 32s32-14.3 32-32"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["announce.dismiss", "content.code.copy", "content.code.annotate", "navigation.instant", "navigation.tabs", "navigation.tabs.sticky", "navigation.tracking", "navigation.path", "navigation.sections", "navigation.indexes", "navigation.expand", "navigation.prune", "navigation.top", "toc.follow", "toc.integrate", "search.suggest", "search.highlight", "header.autohide"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="assets/javascripts/table-code-wrap.js"></script>
+      
+        <script src="assets/javascripts/bandwidth-calculator.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" font-family="Segoe UI, Microsoft JhengHei, sans-serif" font-size="15">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#107c10"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+    <style>
+      .b{fill:#fff;stroke:#0f6cbd;stroke-width:1.6}
+      .t{font-weight:600}
+      .s{font-size:13px;fill:#444}
+      .l{font-size:13px;fill:#333}
+      .lg{font-size:13px;fill:#107c10}
+      .lr{font-size:13px;fill:#c0392b}
+      .ln{stroke:#444;stroke-width:1.6;fill:none}
+      .lng{stroke:#107c10;stroke-width:1.8;fill:none}
+      .lnr{stroke:#c0392b;stroke-width:1.8;fill:none;stroke-dasharray:5 3}
+      .h{font-size:17px;font-weight:600}
+    </style>
+  </defs>
+  <!-- left: FQDN -->
+  <text x="300" y="32" text-anchor="middle" class="h" fill="#107c10">委派寫 FQDN：成功</text>
+  <rect class="b" x="40" y="60" width="160" height="60" rx="8"/><text x="120" y="96" text-anchor="middle" class="t">遞迴伺服器</text>
+  <rect class="b" x="400" y="60" width="160" height="60" rx="8"/><text x="480" y="96" text-anchor="middle" class="t">父網域</text>
+  <rect class="b" x="400" y="330" width="160" height="60" rx="8"/><text x="480" y="366" text-anchor="middle" class="t">子網域</text>
+  <path class="ln" d="M200,80 H400" marker-end="url(#a)"/><text x="210" y="72" class="l">① 問 www.sub.contoso.com</text>
+  <path class="ln" d="M400,105 H200" marker-end="url(#a)"/>
+  <text x="210" y="140" class="l">② 轉介</text>
+  <text x="210" y="160" class="s">NS ns1.sub.contoso.com</text>
+  <text x="210" y="178" class="s">A  ns1.sub.contoso.com → 子網域 IP</text>
+  <text x="210" y="196" class="lg">glue 在子區域內，直接採用</text>
+  <path class="lng" d="M120,120 V360 H400" marker-end="url(#g)"/><text x="135" y="350" class="lg">③ 拿 glue 的 IP 去問子網域</text>
+  <path class="lng" d="M400,380 H140 V125" marker-end="url(#g)"/><text x="160" y="410" class="lg">④ www A 10.x.x.100</text>
+
+  <line x1="600" y1="40" x2="600" y2="560" stroke="#ccc" stroke-dasharray="4 4"/>
+
+  <!-- right: IP -->
+  <text x="900" y="32" text-anchor="middle" class="h" fill="#c0392b">委派寫 IP：SERVFAIL</text>
+  <rect class="b" x="640" y="60" width="160" height="60" rx="8"/><text x="720" y="96" text-anchor="middle" class="t">遞迴伺服器</text>
+  <rect class="b" x="1000" y="60" width="160" height="60" rx="8"/><text x="1080" y="96" text-anchor="middle" class="t">父網域</text>
+  <rect class="b" x="1000" y="330" width="160" height="60" rx="8"/><text x="1080" y="366" text-anchor="middle" class="t">根伺服器</text>
+  <rect x="1000" y="460" width="160" height="60" rx="8" fill="#f5f5f5" stroke="#999" stroke-dasharray="5 3"/><text x="1080" y="496" text-anchor="middle" class="s">子網域（沒被問到）</text>
+  <path class="ln" d="M800,80 H1000" marker-end="url(#a)"/><text x="810" y="72" class="l">① 問 www.sub2.contoso.com</text>
+  <path class="ln" d="M1000,105 H800" marker-end="url(#a)"/>
+  <text x="810" y="140" class="l">② 轉介</text>
+  <text x="810" y="160" class="s">NS 10.251.0.5.（這是一個名稱）</text>
+  <text x="810" y="178" class="s">A  10.251.0.5. → 10.251.0.5（Windows 才附）</text>
+  <text x="810" y="196" class="lr">名稱不在 sub2 底下，glue 不採用</text>
+  <path class="lnr" d="M720,120 V360 H1000" marker-end="url(#r)"/><text x="735" y="350" class="lr">③ 自己查 A 10.251.0.5.（TLD 是 5）</text>
+  <path class="lnr" d="M1000,380 H740 V125" marker-end="url(#r)"/><text x="760" y="410" class="lr">④ NXDOMAIN → 回用戶端 SERVFAIL</text>
+  <text x="640" y="560" class="s">Unbound 開 QNAME Minimisation，③ 只送出 "A 5"；公用 DNS 另附 EDE 22</text>
+</svg>
