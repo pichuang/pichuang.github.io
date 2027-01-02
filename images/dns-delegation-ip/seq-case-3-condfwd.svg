@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="582" viewBox="0 0 1200 582" font-family="Segoe UI, Microsoft JhengHei, sans-serif" font-size="14">
+<defs>
+<marker id="mn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+<marker id="mok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#107c10"/></marker>
+<marker id="mbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+<marker id="minf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker>
+<marker id="mrep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a00"/></marker>
+</defs><rect width="100%" height="100%" fill="#fff"/>
+<text x="600.0" y="36" text-anchor="middle" font-size="20" font-weight="600" fill="#107c10">Case 3：不委派，改用條件式轉寄站</text>
+<rect x="75.0" y="70" width="210" height="58" rx="8" fill="#ffffff" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="180.0" y="95" text-anchor="middle" font-weight="600">用戶端</text>
+<text x="180.0" y="115" text-anchor="middle" font-size="12.5" fill="#555"></text>
+<line x1="180.0" y1="128" x2="180.0" y2="468" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="355.0" y="70" width="210" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="460.0" y="95" text-anchor="middle" font-weight="600">遞迴伺服器</text>
+<text x="460.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">條件式轉寄 sub.contoso.com</text>
+<line x1="460.0" y1="128" x2="460.0" y2="468" stroke="#999" stroke-dasharray="4 4"/>
+<rect x="635.0" y="70" width="210" height="58" rx="8" fill="#f5f5f5" stroke="#999" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="740.0" y="95" text-anchor="middle" font-weight="600">父網域</text>
+<text x="740.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">contoso.com</text>
+<line x1="740.0" y1="128" x2="740.0" y2="468" stroke="#bbb" stroke-dasharray="4 4"/>
+<text x="740.0" y="486" text-anchor="middle" font-size="12.5" fill="#999">沒被問到</text>
+<rect x="915.0" y="70" width="210" height="58" rx="8" fill="#eaf3fc" stroke="#0f6cbd" stroke-width="1.6"/>
+<text x="1020.0" y="95" text-anchor="middle" font-weight="600">子網域</text>
+<text x="1020.0" y="115" text-anchor="middle" font-size="12.5" fill="#555">10.251.0.5</text>
+<line x1="1020.0" y1="128" x2="1020.0" y2="468" stroke="#999" stroke-dasharray="4 4"/>
+<line x1="184.0" y1="158" x2="454.0" y2="158" stroke="#444" stroke-width="1.8" marker-end="url(#mn)"/>
+<text x="320.0" y="150" text-anchor="middle" fill="#444" stroke="#fff" stroke-width="5" paint-order="stroke">1. A www.sub.contoso.com</text>
+<line x1="464.0" y1="208" x2="1014.0" y2="208" stroke="#7a7a7a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#minf)"/>
+<text x="740.0" y="200" text-anchor="middle" fill="#7a7a7a" stroke="#fff" stroke-width="5" paint-order="stroke">2. 直接轉給 10.251.0.5（RD=1）（推論）</text>
+<line x1="1016.0" y1="258" x2="466.0" y2="258" stroke="#7a7a7a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#minf)"/>
+<text x="740.0" y="250" text-anchor="middle" fill="#7a7a7a" stroke="#fff" stroke-width="5" paint-order="stroke">3. A 10.251.0.100（推論）</text>
+<line x1="456.0" y1="308" x2="186.0" y2="308" stroke="#7a7a7a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#minf)"/>
+<text x="320.0" y="300" text-anchor="middle" fill="#7a7a7a" stroke="#fff" stroke-width="5" paint-order="stroke">4. A 10.251.0.100（推論）</text>
+<rect x="400.0" y="340" width="680.0" height="56" rx="6" fill="#fff8e1" stroke="#e0b000"/>
+<text x="740.0" y="362" text-anchor="middle" font-size="13.5" fill="#5a4500">這台若已有 contoso.com 的 Primary 或已載入的 Stub</text>
+<text x="740.0" y="382" text-anchor="middle" font-size="13.5" fill="#5a4500">建立條件式轉寄站會失敗（WIN32 9604，實測）</text>
+<text x="40" y="518" font-size="13" fill="#555">查詢路徑依條件式轉寄站的設計畫出，這次沒有抓包驗證，標推論；9604 的條件為實測</text>
+<text x="40" y="540" font-size="13" fill="#555">綠色：成功的路徑｜紅色：失敗的路徑｜灰色虛線：推論（沒抓到封包）｜數字是查詢順序</text>
+</svg>

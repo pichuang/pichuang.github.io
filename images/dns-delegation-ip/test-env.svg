@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Segoe UI, Microsoft JhengHei, sans-serif" font-size="15">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+    <style>
+      .box{fill:#fff;stroke:#0f6cbd;stroke-width:1.6;rx:8}
+      .win{fill:#eaf3fc}
+      .lin{fill:#fdf2e6;stroke:#ca5010}
+      .az{fill:#eef7ee;stroke:#107c10}
+      .t{font-weight:600}
+      .s{font-size:13px;fill:#444}
+      .grp{fill:none;stroke:#999;stroke-dasharray:6 4;rx:12}
+      .gt{font-size:14px;fill:#666;font-weight:600}
+      .ok{stroke:#444;stroke-width:1.6;fill:none}
+      .bad{stroke:#c0392b;stroke-width:1.6;fill:none;stroke-dasharray:5 3}
+      .lbl{font-size:12.5px;fill:#333}
+      .lblr{font-size:12.5px;fill:#c0392b}
+    </style>
+  </defs>
+  <text x="600" y="32" text-anchor="middle" font-size="20" class="t">測試環境：委派的名稱伺服器寫 IP</text>
+
+  <!-- Lab A -->
+  <rect class="grp" x="20" y="55" width="560" height="330"/>
+  <text x="36" y="78" class="gt">Lab A：Windows 父網域（10.251.0.0/24）</text>
+  <rect class="box win" x="60" y="100" width="210" height="70"/><text x="165" y="128" text-anchor="middle" class="t">父網域 Windows DNS</text><text x="165" y="150" text-anchor="middle" class="s">contoso.com｜10.251.0.4</text>
+  <rect class="box win" x="340" y="100" width="210" height="70"/><text x="445" y="128" text-anchor="middle" class="t">子網域 Windows DNS</text><text x="445" y="150" text-anchor="middle" class="s">sub ~ sub4｜10.251.0.5</text>
+  <rect class="box win" x="60" y="270" width="210" height="70"/><text x="165" y="298" text-anchor="middle" class="t">Windows 遞迴伺服器</text><text x="165" y="320" text-anchor="middle" class="s">Stub Zone｜10.251.0.6</text>
+  <rect class="box lin" x="340" y="270" width="210" height="70"/><text x="445" y="298" text-anchor="middle" class="t">Unbound 1.19.2</text><text x="445" y="320" text-anchor="middle" class="s">stub-zone｜10.251.0.7</text>
+  <path class="ok" d="M165,270 V170" marker-end="url(#a)"/><text x="172" y="225" class="lbl">1 問父網域，拿轉介</text>
+  <path class="ok" d="M420,270 L230,172" marker-end="url(#a)"/>
+  <path class="ok" d="M270,135 H340" marker-end="url(#a)"/><text x="276" y="125" class="lbl">委派</text>
+
+  <!-- Lab B -->
+  <rect class="grp" x="620" y="55" width="560" height="330"/>
+  <text x="636" y="78" class="gt">Lab B：AD、次要伺服器、BIND（10.252.0.0/24）</text>
+  <rect class="box win" x="650" y="100" width="150" height="70"/><text x="725" y="128" text-anchor="middle" class="t">DC1（父網域）</text><text x="725" y="150" text-anchor="middle" class="s">AD 整合 contoso.com</text>
+  <rect class="box win" x="1000" y="100" width="150" height="70"/><text x="1075" y="128" text-anchor="middle" class="t">DC2</text><text x="1075" y="150" text-anchor="middle" class="s">AD 複寫</text>
+  <rect class="box win" x="650" y="270" width="150" height="70"/><text x="725" y="298" text-anchor="middle" class="t">次要伺服器</text><text x="725" y="320" text-anchor="middle" class="s">Secondary zone</text>
+  <rect class="box lin" x="1000" y="270" width="150" height="70"/><text x="1075" y="298" text-anchor="middle" class="t">BIND（父網域）</text><text x="1075" y="320" text-anchor="middle" class="s">fabrikam.com 父網域</text>
+  <rect class="box win" x="825" y="185" width="150" height="70"/><text x="900" y="213" text-anchor="middle" class="t">子網域</text><text x="900" y="235" text-anchor="middle" class="s">sub、sub2、subok</text>
+  <path class="ok" d="M800,135 H1000" marker-end="url(#a)"/><text x="860" y="125" class="lbl">AD 複寫</text>
+  <path class="ok" d="M725,170 V270" marker-end="url(#a)"/><text x="732" y="225" class="lbl">AXFR</text>
+  <path class="ok" d="M1000,300 L975,240" marker-end="url(#a)"/>
+  <path class="ok" d="M800,160 L825,200" marker-end="url(#a)"/>
+
+  <!-- Public -->
+  <rect class="grp" x="20" y="410" width="1160" height="210"/>
+  <text x="36" y="433" class="gt">網際網路：Azure DNS 當父網域，公用 DNS 遞迴</text>
+  <rect class="box az" x="60" y="460" width="240" height="70"/><text x="180" y="488" text-anchor="middle" class="t">Azure DNS 父網域</text><text x="180" y="510" text-anchor="middle" class="s">ipns-lab NS 13.107.236.4</text>
+  <rect class="box az" x="480" y="460" width="240" height="70"/><text x="600" y="488" text-anchor="middle" class="t">Azure DNS 子網域</text><text x="600" y="510" text-anchor="middle" class="s">www A 192.0.2.10</text>
+  <rect class="box" x="900" y="460" width="240" height="70"/><text x="1020" y="488" text-anchor="middle" class="t">8.8.8.8 / 1.1.1.1</text><text x="1020" y="510" text-anchor="middle" class="s">公用遞迴伺服器</text>
+  <path class="bad" d="M900,495 H720" marker-end="url(#r)"/><text x="735" y="487" class="lblr">到不了，SERVFAIL＋EDE 22</text>
+  <path class="ok" d="M960,530 C900,600 300,600 240,530" marker-end="url(#a)"/><text x="520" y="598" class="lbl">轉介：NS 是 IP 形式的名稱，沒有 glue</text>
+
+  <text x="20" y="664" class="s" style="font-size:20px">藍框：Windows Server 2025 DNS｜橘框：Linux（Unbound、BIND）｜綠框：Azure DNS</text>
+  <text x="20" y="696" class="s" style="font-size:20px">父網域：持有委派 NS 記錄的上一層網域｜子網域：被委派出去、由另一台 DNS 管的那一層</text>
+  <text x="20" y="728" class="s" style="font-size:20px">子網域與公開測試區域只放 RFC 5737 文件用位址或 lab 私有位址</text>
+</svg>
